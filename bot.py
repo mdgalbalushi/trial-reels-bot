@@ -20,6 +20,7 @@ from bidi.algorithm import get_display
 ROOT = pathlib.Path(__file__).resolve().parent
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 STATE_F = ROOT / "state" / "posted.json"
+STATE_F.parent.mkdir(exist_ok=True)
 WORK = ROOT / "work"
 WORK.mkdir(exist_ok=True)
 
