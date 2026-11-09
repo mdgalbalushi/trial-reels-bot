@@ -5,7 +5,12 @@
   "max_seconds": 90,
   "gap_seconds": 90,
   "graduation_strategy": "MANUAL",
-  "variants": ["hook", "canvas", "zoom", "speed"],
+  "variants": [
+    "hook",
+    "canvas",
+    "zoom",
+    "speed"
+  ],
   "font": "",
   "hooks": [
     "لا تتجاوز هذا الفيديو",
@@ -14,5 +19,13 @@
     "أغلب الناس ما يعرفون هذا",
     "احفظ هذا قبل ما يختفي",
     "سر لا أحد يتكلم عنه"
-  ]
+  ],
+  "hook_y": 0.145,
+  "badge_y": 0.74,
+  "brand": {
+    "cream": "#F4EBDD",
+    "burgundy": "#6E1F2B",
+    "gold": "#C9A46A",
+    "tilt": -2
+  }
 }

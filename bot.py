@@ -108,17 +108,23 @@ def publish_trial(path, caption):
 
 # ---------------------------------------------------------------- text
 def find_font():
+    # 1) brand font uploaded to the repo (fonts/ folder, e.g. Thmanyah Bold/Black)
+    own = sorted(glob.glob(str(ROOT / "fonts" / "*.[ot]tf")),
+                 key=lambda f: (("black" not in f.lower()) and ("bold" not in f.lower()), f))
+    if own:
+        return own[0]
     if CFG.get("font") and os.path.exists(CFG["font"]):
         return CFG["font"]
-    for pat in ["/usr/share/fonts/**/NotoSansArabic-Bold.ttf", "/usr/share/fonts/**/*Arabic*Bold*.ttf",
-                "/usr/share/fonts/**/DejaVuSans-Bold.ttf", "/usr/share/fonts/**/*.ttf"]:
+    for pat in ["/usr/share/fonts/**/NotoKufiArabic-Bold.ttf", "/usr/share/fonts/**/NotoSansArabic-Bold.ttf",
+                "/usr/share/fonts/**/*Arabic*Bold*.ttf", "/usr/share/fonts/**/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/**/*.ttf"]:
         hits = glob.glob(pat, recursive=True)
         if hits:
             return hits[0]
     raise RuntimeError("no font found")
 
 
-from PIL import features
+from PIL import features, ImageFilter
 RAQM = features.check("raqm")  # Pillow with raqm shapes Arabic itself
 
 
@@ -126,29 +132,58 @@ def shape(t):
     return t if RAQM else get_display(arabic_reshaper.reshape(t))
 
 
-def text_png(text, out, width=980, size=68):
-    font = ImageFont.truetype(find_font(), size)
-    tmp = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+def _kw(t):
+    return {"direction": "rtl"} if RAQM and any("\u0600" <= c <= "\u06ff" for c in t) else {}
+
+
+def _wrap(text, font, maxw, d):
     words, lines, cur = text.split(), [], ""
-    for w in words:  # wrap on logical text, measure shaped text
+    for w in words:
         test = (cur + " " + w).strip()
-        if tmp.textlength(shape(test), font=font) > width - 60 and cur:
+        if d.textlength(shape(test), font=font, **_kw(test)) > maxw and cur:
             lines.append(cur); cur = w
         else:
             cur = test
-    lines.append(cur)
-    lh = int(size * 1.35)
-    h = lh * len(lines) + 50
-    img = Image.new("RGBA", (width, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, width - 1, h - 1], radius=28, fill=(0, 0, 0, 150))
+    return lines + [cur]
+
+
+def hex2rgb(h):
+    h = h.lstrip("#"); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def text_png(text, out, style="strip", width=1000):
+    """style 'strip' = cream paper label + burgundy text (like the video titles),
+       style 'badge' = burgundy box + cream text."""
+    b = CFG.get("brand", {})
+    cream, burg = hex2rgb(b.get("cream", "#F4EBDD")), hex2rgb(b.get("burgundy", "#6E1F2B"))
+    bg, fg = (cream, burg) if style == "strip" else (burg, cream)
+    d0 = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    for size in range(96, 40, -4):  # biggest size that fits in 2 lines
+        font = ImageFont.truetype(find_font(), size)
+        lines = _wrap(text, font, width - 90, d0)
+        if len(lines) <= 2:
+            break
+    lh = int(size * 1.45)
+    pad_y = int(size * 0.45)
+    h = lh * len(lines) + 2 * pad_y
+    card = Image.new("RGBA", (width, h), bg + (255,))
+    d = ImageDraw.Draw(card)
     for i, ln in enumerate(lines):
-        s = shape(ln)
-        tw = d.textlength(s, font=font)
-        kw = {"direction": "rtl"} if RAQM and any("\u0600" <= ch <= "\u06ff" for ch in ln) else {}
-        d.text(((width - tw) / 2, 22 + i * lh), s, font=font, fill="white",
-               stroke_width=3, stroke_fill="black", **kw)
-    img.save(out)
+        tw = d.textlength(shape(ln), font=font, **_kw(ln))
+        d.text(((width - tw) / 2, pad_y + i * lh - size * 0.12), shape(ln), font=font, fill=fg, **_kw(ln))
+    if style == "badge":
+        d.rectangle([0, 0, width - 1, h - 1], outline=hex2rgb(b.get("gold", "#C9A46A")), width=3)
+    angle = b.get("tilt", -2) if style == "strip" else 0
+    card = card.rotate(angle, expand=True, resample=Image.BICUBIC)
+    # soft drop shadow
+    m = 30
+    canvas = Image.new("RGBA", (card.width + 2 * m, card.height + 2 * m), (0, 0, 0, 0))
+    shadow = Image.new("RGBA", card.size, (0, 0, 0, 150))
+    shadow.putalpha(card.split()[3].point(lambda a: int(a * 0.55)))
+    canvas.paste(shadow, (m + 8, m + 14), shadow)
+    canvas = canvas.filter(ImageFilter.GaussianBlur(10))
+    canvas.paste(card, (m, m), card)
+    canvas.save(out)
     return out
 
 
@@ -182,22 +217,22 @@ FILL = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,sets
 VARIANTS = {
     # name: (filter_complex, speed, needs_text)
     "zoom":   (f"[0:v]{FILL},scale=1188:2112,crop=1080:1920,eq=contrast=1.05:saturation=1.1,setpts=PTS/{{sp}}[v]", 1.04, False),
-    "hook":   (f"[0:v]{FIT},setpts=PTS/{{sp}}[b];[b][1:v]overlay=(W-w)/2:H*0.16:enable='lt(t,3.5)'[v]", 1.0, True),
+    "hook":   (f"[0:v]{FIT},setpts=PTS/{{sp}}[b];[b][1:v]overlay=(W-w)/2:H*{{hy}}-30:enable='lt(t,3.5)'[v]", 1.0, "strip"),
     "canvas": (f"[0:v]split[a][b];[a]{FILL},boxblur=20:2,eq=brightness=-0.08[bg];[b]scale=900:1600:force_original_aspect_ratio=decrease[fg];"
-               f"[bg][fg]overlay=(W-w)/2:(H-h)/2+110[c];[c][1:v]overlay=(W-w)/2:60,setpts=PTS/{{sp}}[v]", 1.0, True),
-    "speed":  (f"[0:v]{FILL},crop=iw*0.95:ih*0.95,scale=1080:1920,hflip,setpts=PTS/{{sp}}[b];"
-               f"[b][1:v]overlay=(W-w)/2:H*0.72:enable='lt(t,3)'[v]", 1.08, True),
+               f"[bg][fg]overlay=(W-w)/2:(H-h)/2+110[c];[c][1:v]overlay=(W-w)/2:40,setpts=PTS/{{sp}}[v]", 1.0, "strip"),
+    "speed":  (f"[0:v]{FILL},crop=iw*0.95:ih*0.95,scale=1080:1920,setpts=PTS/{{sp}}[b];"
+               f"[b][1:v]overlay=(W-w)/2:H*{{by}}:enable='lt(t,3)'[v]", 1.08, "badge"),
 }
 
 
 def build_variant(src, name, hook, out):
     fc, sp, needs_text = VARIANTS[name]
-    fc = fc.replace("{sp}", str(sp))
+    fc = (fc.replace("{sp}", str(sp)).replace("{hy}", str(CFG.get("hook_y", 0.145)))
+            .replace("{by}", str(CFG.get("badge_y", 0.74))))
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", src]
     if needs_text:
-        cmd += ["-loop", "1", "-i", text_png(hook, str(WORK / f"{name}_txt.png"))]
-    else:
-        fc = fc  # no 2nd input
+        w = 1040 if needs_text == "strip" else 820
+        cmd += ["-loop", "1", "-i", text_png(hook, str(WORK / f"{name}_txt.png"), needs_text, w)]
     cmd += ["-filter_complex", fc, "-map", "[v]"]
     if has_audio(src):
         cmd += ["-map", "0:a", "-af", f"atempo={sp}", "-c:a", "aac", "-b:a", "128k"]
