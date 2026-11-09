@@ -84,8 +84,40 @@ def score(m):
         return 10 * m.get("like_count", 0) + 20 * m.get("comments_count", 0)
 
 
+SB_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+SB_KEY = os.environ.get("SUPABASE_KEY", "")
+BUCKET = "reels"
+
+
+def sb_headers(extra=None):
+    h = {"Authorization": f"Bearer {SB_KEY}", "apikey": SB_KEY}
+    h.update(extra or {})
+    return h
+
+
+def supabase_upload(path):
+    requests.post(f"{SB_URL}/storage/v1/bucket", headers=sb_headers(), timeout=60,
+                  json={"id": BUCKET, "name": BUCKET, "public": True})  # ok if it exists
+    name = f"{int(time.time())}_{os.path.basename(path)}"
+    with open(path, "rb") as f:
+        r = requests.post(f"{SB_URL}/storage/v1/object/{BUCKET}/{name}", data=f, timeout=600,
+                          headers=sb_headers({"Content-Type": "video/mp4", "x-upsert": "true"}))
+    if not r.ok:
+        raise RuntimeError(f"supabase upload failed: {r.status_code} {r.text[:200]}")
+    return f"{SB_URL}/storage/v1/object/public/{BUCKET}/{name}"
+
+
+def supabase_delete(link):
+    if SB_URL and link.startswith(SB_URL):
+        name = link.rsplit("/", 1)[1]
+        requests.delete(f"{SB_URL}/storage/v1/object/{BUCKET}", headers=sb_headers(), timeout=60,
+                        json={"prefixes": [name]})
+
+
 def public_url(path):
-    """Free temporary public hosting so Instagram can fetch the video (video_url)."""
+    """Public link so Instagram can fetch the video (video_url). Supabase first, free hosts as fallback."""
+    if SB_URL and SB_KEY:
+        return supabase_upload(path)
     hosts = [
         ("https://litterbox.catbox.moe/resources/internals/api.php",
          {"reqtype": "fileupload", "time": "12h"}, "fileToUpload", lambda r: r.text.strip()),
@@ -113,6 +145,7 @@ def wait_and_publish(cid):
         if s.get("status_code") == "FINISHED":
             break
         if s.get("status_code") in ("ERROR", "EXPIRED"):
+            s = api("GET", cid, fields="status_code,status") or s
             raise RuntimeError(f"processing failed: {s}")
         time.sleep(10)
     return api("POST", f"{IG_ID}/media_publish", creation_id=cid)["id"]
@@ -122,9 +155,12 @@ def publish_trial(path, caption):
     trial = json.dumps({"graduation_strategy": CFG["graduation_strategy"]})
     link = public_url(path)
     log("hosted at", link)
-    c = api("POST", f"{IG_ID}/media", media_type="REELS", video_url=link,
-            caption=caption[:2200], trial_params=trial)
-    return wait_and_publish(c["id"])
+    try:
+        c = api("POST", f"{IG_ID}/media", media_type="REELS", video_url=link,
+                caption=caption[:2200], trial_params=trial)
+        return wait_and_publish(c["id"])
+    finally:
+        supabase_delete(link)
 
 
 # ---------------------------------------------------------------- text
