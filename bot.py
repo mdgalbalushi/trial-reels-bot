@@ -1,5 +1,6 @@
 """
 Free Trial-Reels bot (Buzzfy-style):
+  Burst mode (default schedule): 10+ min after each new reel, publish 30 trial variants of it.
   1) reads your recent Reels + their insights
   2) picks the best performers
   3) makes edited variants with ffmpeg (zoom / hook / canvas / speed)
@@ -371,10 +372,160 @@ def refresh_token():
     print(r["access_token"])
 
 
+
+# ================================================================ burst mode
+# 10+ min after each new regular reel: build N variants and publish them as Trial Reels.
+PROC_F = ROOT / "state" / "processed.json"
+STYLES = ["strip", "canvas", "zoomstrip", "badge", "zoombadge"]
+
+
+def load_json(f, default):
+    return json.loads(f.read_text()) if f.exists() else default
+
+
+def make_hooks(caption, n):
+    hooks = []
+    if GEMINI:
+        try:
+            prompt = (f"أنت كاتب محتوى فيروسي لإنستغرام. اكتب {n} جملة افتتاحية (hook) مختلفة تماماً لريل، "
+                      "باللهجة الخليجية العُمانية البسيطة، كل جملة أقل من 8 كلمات، تثير الفضول أو الصدمة أو "
+                      "الفائدة وتجبر المشاهد يكمل. بدون إيموجي وبدون ترقيم أو علامات تنصيص. "
+                      "أعد النتيجة كمصفوفة JSON من النصوص فقط.\n"
+                      f"وصف الريل:\n{(caption or '')[:900]}")
+            r = requests.post(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                params={"key": GEMINI}, timeout=90,
+                json={"contents": [{"parts": [{"text": prompt}]}],
+                      "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0}})
+            t = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            hooks = [h.strip().strip('"') for h in json.loads(t) if isinstance(h, str) and 2 < len(h.strip()) < 80]
+        except Exception as e:
+            log("gemini hooks fallback:", e)
+    base = hooks or list(CFG["hooks"])
+    random.shuffle(base) if not hooks else None
+    return [base[i % len(base)] for i in range(n)]
+
+
+def variant_specs(seed, n):
+    rnd = random.Random(seed)
+    out = []
+    for i in range(n):
+        out.append({
+            "style": STYLES[i % len(STYLES)],
+            "speed": rnd.choice([1.0, 1.02, 1.04, 1.06]),
+            "zoom": rnd.choice([1.05, 1.08, 1.12]),
+            "sat": round(rnd.uniform(1.0, 1.15), 2),
+            "con": round(rnd.uniform(1.0, 1.07), 2),
+            "trim": rnd.choice([0, 0, 0.3, 0.5]),
+            "hold": rnd.choice([3, 3.5, 4]),
+        })
+    return out
+
+
+def build_spec(src, spec, hook, out):
+    st, sp, z = spec["style"], spec["speed"], spec["zoom"]
+    eq = f"eq=saturation={spec['sat']}:contrast={spec['con']}"
+    hy, by = CFG.get("hook_y", 0.145), CFG.get("badge_y", 0.74)
+    if st == "canvas":
+        v = (f"[0:v]split[a][b];[a]{FILL},boxblur=20:2,eq=brightness=-0.08[bg];"
+             f"[b]scale=900:1600:force_original_aspect_ratio=decrease,{eq}[fg];"
+             f"[bg][fg]overlay=(W-w)/2:(H-h)/2+110,setpts=PTS/{sp}[b2];"
+             f"[b2][1:v]overlay=(W-w)/2:40[v]")
+        kind, w = "strip", 1040
+    else:
+        if st.startswith("zoom"):
+            v = f"[0:v]{FILL},scale={int(1080*z)}:{int(1920*z)},crop=1080:1920,{eq},setpts=PTS/{sp}[b];"
+            hy, by = (hy - 0.5) * z + 0.5, (by - 0.5) * z + 0.5
+        else:
+            v = f"[0:v]{FIT},{eq},setpts=PTS/{sp}[b];"
+        kind = "badge" if st.endswith("badge") else "strip"
+        y = f"H*{by:.3f}" if kind == "badge" else f"H*{hy:.3f}-30"
+        v += f"[b][1:v]overlay=(W-w)/2:{y}:enable='lt(t,{spec['hold']})'[v]"
+        w = 820 if kind == "badge" else 1040
+    png = text_png(hook, str(out) + ".png", kind, w)
+    cmd = ["ffmpeg", "-y", "-v", "error"]
+    if spec["trim"]:
+        cmd += ["-ss", str(spec["trim"])]
+    cmd += ["-i", src, "-loop", "1", "-i", png, "-filter_complex", v, "-map", "[v]"]
+    if has_audio(src):
+        cmd += ["-map", "0:a", "-af", f"atempo={sp}", "-c:a", "aac", "-b:a", "128k"]
+    cmd += ["-t", str(CFG["max_seconds"]), "-shortest", "-r", "30", "-c:v", "libx264", "-preset", "superfast",
+            "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
+    subprocess.run(cmd, check=True)
+    return str(out)
+
+
+def quota_left():
+    try:
+        d = api("GET", f"{IG_ID}/content_publishing_limit", fields="quota_usage,config")["data"][0]
+        return d["config"]["quota_total"] - d["quota_usage"] - CFG.get("quota_reserve", 6)
+    except Exception as e:
+        log("quota check failed:", e)
+        return CFG["burst_count"]
+
+
+def burst(reel_id):
+    if not TOKEN or not IG_ID:
+        sys.exit("Missing IG_TOKEN / IG_USER_ID")
+    state, processed = load_state(), load_json(PROC_F, [])
+    m = api("GET", reel_id, fields="id,caption,media_url,permalink,timestamp")
+    processed.append(reel_id)
+    PROC_F.write_text(json.dumps(processed[-200:], indent=1))
+    n = CFG["burst_count"]
+    if not DRY:
+        n = max(0, min(n, quota_left()))
+    log(f"burst for {m['permalink']}: {n} trial reels")
+    if not n or not m.get("media_url"):
+        return log("nothing to do (quota or no media_url)")
+    src = download(m["media_url"], str(WORK / f"{reel_id}.mp4"))
+    hooks, specs = make_hooks(m.get("caption"), n), variant_specs(reel_id, n)
+    trial = json.dumps({"graduation_strategy": CFG["graduation_strategy"]})
+    pending = []  # build + upload + create containers; Instagram processes them in parallel
+    for i, (hook, spec) in enumerate(zip(hooks, specs), 1):
+        try:
+            out = build_spec(src, spec, hook, WORK / f"{reel_id}_{i:02d}_{spec['style']}.mp4")
+            if DRY:
+                log("DRY RUN built", out, "|", hook); continue
+            link = public_url(out)
+            caption = f"{hook}\n\n{m.get('caption') or ''}".strip()[:2200]
+            c = api("POST", f"{IG_ID}/media", media_type="REELS", video_url=link,
+                    caption=caption, trial_params=trial)
+            pending.append({"cid": c["id"], "link": link, "hook": hook, "style": spec["style"], "i": i})
+        except Exception as e:
+            log("FAILED build/upload", i, e)
+    deadline = time.time() + 20 * 60
+    while pending and time.time() < deadline:
+        time.sleep(20)
+        for p in list(pending):
+            try:
+                st = api("GET", p["cid"], fields="status_code").get("status_code")
+                if st == "FINISHED":
+                    pid = api("POST", f"{IG_ID}/media_publish", creation_id=p["cid"])["id"]
+                    log(f"published trial #{p['i']} {pid} [{p['style']}] {p['hook']}")
+                    state.append({"source": reel_id, "variant": f"{p['i']}-{p['style']}", "posted_id": pid,
+                                  "hook": p["hook"],
+                                  "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+                    STATE_F.write_text(json.dumps(state, ensure_ascii=False, indent=1))
+                elif st in ("ERROR", "EXPIRED"):
+                    log(f"FAILED processing #{p['i']}: {st}")
+                else:
+                    continue
+            except Exception as e:
+                log(f"FAILED publish #{p['i']}: {e}")
+                if "limit" in str(e).lower():
+                    log("Instagram limit reached, stopping"); deadline = 0
+            supabase_delete(p["link"]); pending.remove(p)
+    for p in pending:
+        supabase_delete(p["link"])
+    log("done:", sum(1 for s in state if s["source"] == reel_id), "published for", m["permalink"])
+
+
 if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "--test-variants":
-        for v in VARIANTS:
-            log("built", build_variant(sys.argv[2], v, random.choice(CFG["hooks"]), str(WORK / f"test_{v}.mp4")))
+    if len(sys.argv) > 2 and sys.argv[1] == "--burst":
+        burst(sys.argv[2])
+    elif len(sys.argv) > 2 and sys.argv[1] == "--test-variants":
+        for i, sp in enumerate(variant_specs("t", 5), 1):
+            log("built", build_spec(sys.argv[2], sp, random.choice(CFG["hooks"]), WORK / f"test_{i}_{sp['style']}.mp4"))
     elif len(sys.argv) > 1 and sys.argv[1] == "--refresh-token":
         refresh_token()
     else:

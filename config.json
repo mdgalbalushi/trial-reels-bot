@@ -27,5 +27,9 @@
     "burgundy": "#6E1F2B",
     "gold": "#C9A46A",
     "tilt": -2
-  }
+  },
+  "burst_count": 30,
+  "quota_reserve": 6,
+  "delay_minutes": 10,
+  "max_age_hours": 6
 }

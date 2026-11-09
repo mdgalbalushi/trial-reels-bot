@@ -2,26 +2,52 @@ name: trial-reels
 
 on:
   schedule:
-    - cron: "17 12 * * *"
+    - cron: "*/30 3-20 * * *"   # every 30 min, 7:00 AM - 1:00 AM Muscat
   workflow_dispatch:
     inputs:
       dry_run:
         description: "1 = build variants only, don't publish"
         default: "0"
+      force:
+        description: "1 = use the newest unprocessed reel now (ignore 10-min / age window)"
+        default: "0"
 
 permissions:
   contents: write
 
-concurrency: trial-reels
+concurrency:
+  group: trial-reels
+  cancel-in-progress: false
 
 jobs:
-  run:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      reel: ${{ steps.c.outputs.reel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: c
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_GRAPH_HOST: ${{ vars.IG_GRAPH_HOST || 'graph.instagram.com' }}
+          FORCE: ${{ inputs.force || '0' }}
+        run: python3 check.py
+
+  burst:
+    needs: check
+    if: ${{ needs.check.outputs.reel != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       HAS_PAT: ${{ secrets.GH_PAT != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Install ffmpeg + Arabic fonts
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core
@@ -32,17 +58,15 @@ jobs:
 
       - run: pip install -q -r requirements.txt
 
-      - name: Refresh Instagram token (weekly)
+      - name: Refresh Instagram token
         if: ${{ env.HAS_PAT == 'true' }}
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
-          if [ "$(date -u +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            NEW=$(python bot.py --refresh-token) && echo "::add-mask::$NEW" && gh secret set IG_TOKEN --body "$NEW" --repo ${{ github.repository }} && echo "token refreshed"
-          fi
+          NEW=$(python bot.py --refresh-token) && echo "::add-mask::$NEW" && gh secret set IG_TOKEN --body "$NEW" --repo ${{ github.repository }} && echo "token refreshed"
 
-      - name: Make variants and publish trial reels
+      - name: Build and publish trial reels
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
@@ -51,10 +75,10 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           DRY_RUN: ${{ inputs.dry_run || '0' }}
-        run: python bot.py
+        run: python bot.py --burst ${{ needs.check.outputs.reel }}
 
-      - name: Upload variants (for review)
-        if: always()
+      - name: Upload variants (dry run review)
+        if: ${{ always() && inputs.dry_run == '1' }}
         uses: actions/upload-artifact@v4
         with:
           name: variants
@@ -62,10 +86,10 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-      - name: Save posting history
-        if: always()
+      - name: Save history
+        if: ${{ always() && inputs.dry_run != '1' }}
         run: |
           git config user.name "trial-bot"
           git config user.email "trial-bot@users.noreply.github.com"
-          git add state/posted.json || true
-          git diff --cached --quiet || (git commit -m "trial reels log $(date -u +%F)" && git push)
+          git add state/ || true
+          git diff --cached --quiet || (git commit -m "trial reels log $(date -u +%F)" && git pull --rebase -q && git push)
