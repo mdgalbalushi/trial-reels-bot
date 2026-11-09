@@ -16,8 +16,8 @@ ours = {s["posted_id"] for s in load("posted.json", [])}
 done = set(load("processed.json", []))
 force = os.environ.get("FORCE") == "1"
 now = datetime.datetime.now(datetime.timezone.utc)
-pick = None
-for m in sorted(data, key=lambda m: m["timestamp"]):
+pick = os.environ.get("REEL", "").strip() or None
+for m in ([] if pick else sorted(data, key=lambda m: m["timestamp"])):
     if m.get("media_product_type") != "REELS" or m["id"] in ours or m["id"] in done:
         continue
     age = (now - datetime.datetime.strptime(m["timestamp"][:19], "%Y-%m-%dT%H:%M:%S")

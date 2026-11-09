@@ -9,8 +9,11 @@ on:
         description: "1 = build variants only, don't publish"
         default: "0"
       force:
-        description: "1 = use the newest unprocessed reel now (ignore 10-min / age window)"
+        description: "1 = use the oldest unprocessed recent reel now (ignore 10-min / age window)"
         default: "0"
+      reel:
+        description: "Optional: a specific reel media ID to burst now"
+        default: ""
 
 permissions:
   contents: write
@@ -35,6 +38,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_GRAPH_HOST: ${{ vars.IG_GRAPH_HOST || 'graph.instagram.com' }}
           FORCE: ${{ inputs.force || '0' }}
+          REEL: ${{ inputs.reel || '' }}
         run: python3 check.py
 
   burst:
