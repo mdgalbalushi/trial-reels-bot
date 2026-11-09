@@ -392,10 +392,10 @@ def make_hooks(caption, n):
                       "الفائدة وتجبر المشاهد يكمل. بدون إيموجي وبدون ترقيم أو علامات تنصيص. "
                       "أعد النتيجة كمصفوفة JSON من النصوص فقط.\n"
                       f"وصف الريل:\n{(caption or '')[:900]}")
-            for model in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
+            for model in CFG.get("gemini_models", ["gemini-3.8-flash", "gemini-flash-latest"]):
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    params={"key": GEMINI}, timeout=90,
+                    params={"key": GEMINI}, timeout=150,
                     json={"contents": [{"parts": [{"text": prompt}]}],
                           "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0}})
                 j = r.json()
@@ -470,16 +470,45 @@ def quota_left():
         return CFG["burst_count"]
 
 
+PEND_F = ROOT / "state" / "pending.json"
+
+
+def utcnow():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def trial_slots(state):
+    """Instagram allows ~20 trial reels per rolling 24h. Return (free slots, when the next slot frees)."""
+    cap = CFG.get("daily_trial_cap", 20)
+    recent = sorted(datetime.datetime.fromisoformat(s["at"]).replace(tzinfo=datetime.timezone.utc)
+                    for s in state if s.get("at"))
+    recent = [t for t in recent if utcnow() - t < datetime.timedelta(hours=24)]
+    nxt = (recent[0] + datetime.timedelta(hours=24, minutes=5)) if recent else utcnow()
+    return max(0, cap - len(recent)), nxt
+
+
+def queue_later(reel_id, after):
+    pend = [p for p in load_json(PEND_F, []) if p["reel"] != reel_id]
+    pend.append({"reel": reel_id, "after": after.isoformat(timespec="seconds")})
+    PEND_F.write_text(json.dumps(pend, indent=1))
+    log("queued", reel_id, "for", after.isoformat(timespec="minutes"))
+
+
 def burst(reel_id):
     if not TOKEN or not IG_ID:
         sys.exit("Missing IG_TOKEN / IG_USER_ID")
     state, processed = load_state(), load_json(PROC_F, [])
     m = api("GET", reel_id, fields="id,caption,media_url,permalink,timestamp")
-    processed.append(reel_id)
+    if reel_id not in processed:
+        processed.append(reel_id)
     PROC_F.write_text(json.dumps(processed[-200:], indent=1))
+    PEND_F.write_text(json.dumps([p for p in load_json(PEND_F, []) if p["reel"] != reel_id], indent=1))
     n = CFG["burst_count"]
     if not DRY:
-        n = max(0, min(n, quota_left()))
+        free, nxt = trial_slots(state)
+        n = max(0, min(n, quota_left(), free))
+        if n == 0:
+            return queue_later(reel_id, nxt)
     log(f"burst for {m['permalink']}: {n} trial reels")
     if not n or not m.get("media_url"):
         return log("nothing to do (quota or no media_url)")
@@ -499,7 +528,7 @@ def burst(reel_id):
             pending.append({"cid": c["id"], "link": link, "hook": hook, "style": spec["style"], "i": i})
         except Exception as e:
             log("FAILED build/upload", i, e)
-    deadline = time.time() + 20 * 60
+    deadline, fails = time.time() + 20 * 60, 0
     while pending and time.time() < deadline:
         time.sleep(20)
         for p in list(pending):
@@ -518,8 +547,10 @@ def burst(reel_id):
                     continue
             except Exception as e:
                 log(f"FAILED publish #{p['i']}: {e}")
-                if "limit" in str(e).lower():
-                    log("Instagram limit reached, stopping"); deadline = 0
+                fails += 1
+                if fails >= 2 or "limit" in str(e).lower():
+                    log("Instagram trial limit reached, stopping"); deadline = 0
+                    queue_later(reel_id, trial_slots(state)[1])
             supabase_delete(p["link"]); pending.remove(p)
     for p in pending:
         supabase_delete(p["link"])

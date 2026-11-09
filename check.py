@@ -24,6 +24,10 @@ for m in ([] if pick else sorted(data, key=lambda m: m["timestamp"])):
            .replace(tzinfo=datetime.timezone.utc)).total_seconds() / 60
     if force or CFG["delay_minutes"] <= age <= CFG["max_age_hours"] * 60:
         pick = m["id"]; break
+if not pick:  # nothing new: run a queued reel whose wait is over
+    for p in load("pending.json", []):
+        if datetime.datetime.fromisoformat(p["after"]) <= now:
+            pick = p["reel"]; break
 print("new reel:", pick)
 with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
     f.write(f"reel={pick or ''}\n")
