@@ -18,6 +18,8 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      HAS_PAT: ${{ secrets.GH_PAT != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -29,6 +31,16 @@ jobs:
           python-version: "3.12"
 
       - run: pip install -q -r requirements.txt
+
+      - name: Refresh Instagram token (weekly)
+        if: ${{ env.HAS_PAT == 'true' }}
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ "$(date -u +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            NEW=$(python bot.py --refresh-token) && echo "::add-mask::$NEW" && gh secret set IG_TOKEN --body "$NEW" --repo ${{ github.repository }} && echo "token refreshed"
+          fi
 
       - name: Make variants and publish trial reels
         env:
