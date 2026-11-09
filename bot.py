@@ -392,17 +392,23 @@ def make_hooks(caption, n):
                       "الفائدة وتجبر المشاهد يكمل. بدون إيموجي وبدون ترقيم أو علامات تنصيص. "
                       "أعد النتيجة كمصفوفة JSON من النصوص فقط.\n"
                       f"وصف الريل:\n{(caption or '')[:900]}")
-            r = requests.post(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-                params={"key": GEMINI}, timeout=90,
-                json={"contents": [{"parts": [{"text": prompt}]}],
-                      "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0}})
-            t = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            hooks = [h.strip().strip('"') for h in json.loads(t) if isinstance(h, str) and 2 < len(h.strip()) < 80]
+            for model in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    params={"key": GEMINI}, timeout=90,
+                    json={"contents": [{"parts": [{"text": prompt}]}],
+                          "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0}})
+                j = r.json()
+                if "candidates" not in j:
+                    log("gemini", model, "error:", str(j.get("error", j))[:200]); continue
+                t = j["candidates"][0]["content"]["parts"][0]["text"]
+                hooks = [h.strip().strip('"') for h in json.loads(t) if isinstance(h, str) and 2 < len(h.strip()) < 80]
+                if hooks:
+                    log("gemini hooks:", len(hooks), "from", model); break
         except Exception as e:
             log("gemini hooks fallback:", e)
-    base = hooks or list(CFG["hooks"])
-    random.shuffle(base) if not hooks else None
+    pool = list(CFG["hooks"]); random.shuffle(pool)
+    base = hooks + [h for h in pool if h not in hooks]  # Gemini first, then unique backups
     return [base[i % len(base)] for i in range(n)]
 
 
