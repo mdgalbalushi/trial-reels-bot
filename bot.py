@@ -280,7 +280,7 @@ VARIANTS = {
     # name: (filter_complex, speed, needs_text)
     "zoom":   (f"[0:v]{FILL},scale=1188:2112,crop=1080:1920,eq=contrast=1.05:saturation=1.1,setpts=PTS/{{sp}}[v]", 1.04, False),
     "hook":   (f"[0:v]{FIT},setpts=PTS/{{sp}}[b];[b][1:v]overlay=(W-w)/2:H*{{hy}}-30:enable='lt(t,3.5)'[v]", 1.0, "strip"),
-    "canvas": (f"[0:v]split[a][b];[a]{FILL},boxblur=20:2,eq=brightness=-0.08[bg];[b]scale=900:1600:force_original_aspect_ratio=decrease[fg];"
+    "canvas": (f"[0:v]split[a][b];[a]{FILL},scale=270:480,boxblur=10:1,scale=1080:1920,eq=brightness=-0.08[bg];[b]scale=900:1600:force_original_aspect_ratio=decrease[fg];"
                f"[bg][fg]overlay=(W-w)/2:(H-h)/2+110[c];[c][1:v]overlay=(W-w)/2:40,setpts=PTS/{{sp}}[v]", 1.0, "strip"),
     "speed":  (f"[0:v]{FILL},crop=iw*0.95:ih*0.95,scale=1080:1920,setpts=PTS/{{sp}}[b];"
                f"[b][1:v]overlay=(W-w)/2:H*{{by}}:enable='lt(t,3)'[v]", 1.08, "badge"),
@@ -433,7 +433,7 @@ def build_spec(src, spec, hook, out):
     eq = f"eq=saturation={spec['sat']}:contrast={spec['con']}"
     hy, by = CFG.get("hook_y", 0.145), CFG.get("badge_y", 0.74)
     if st == "canvas":
-        v = (f"[0:v]split[a][b];[a]{FILL},boxblur=20:2,eq=brightness=-0.08[bg];"
+        v = (f"[0:v]split[a][b];[a]{FILL},scale=270:480,boxblur=10:1,scale=1080:1920,eq=brightness=-0.08[bg];"
              f"[b]scale=900:1600:force_original_aspect_ratio=decrease,{eq}[fg];"
              f"[bg][fg]overlay=(W-w)/2:(H-h)/2+110,setpts=PTS/{sp}[b2];"
              f"[b2][1:v]overlay=(W-w)/2:40[v]")
@@ -455,7 +455,7 @@ def build_spec(src, spec, hook, out):
     cmd += ["-i", src, "-loop", "1", "-i", png, "-filter_complex", v, "-map", "[v]"]
     if has_audio(src):
         cmd += ["-map", "0:a", "-af", f"atempo={sp}", "-c:a", "aac", "-b:a", "128k"]
-    cmd += ["-t", str(CFG["max_seconds"]), "-shortest", "-r", "30", "-c:v", "libx264", "-preset", "superfast",
+    cmd += ["-t", str(CFG["max_seconds"]), "-shortest", "-r", "30", "-c:v", "libx264", "-preset", "ultrafast",
             "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
     subprocess.run(cmd, check=True)
     return str(out)

@@ -2,7 +2,7 @@ name: trial-reels
 
 on:
   schedule:
-    - cron: "*/30 3-20 * * *"   # every 30 min, 7:00 AM - 1:00 AM Muscat
+    - cron: "*/30 4-19 * * *"   # every 30 min, 8:00 AM - midnight Muscat
   workflow_dispatch:
     inputs:
       dry_run:
