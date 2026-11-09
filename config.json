@@ -1,0 +1,18 @@
+{
+  "daily_count": 3,
+  "top_n": 5,
+  "lookback_days": 90,
+  "max_seconds": 90,
+  "gap_seconds": 90,
+  "graduation_strategy": "MANUAL",
+  "variants": ["hook", "canvas", "zoom", "speed"],
+  "font": "",
+  "hooks": [
+    "لا تتجاوز هذا الفيديو",
+    "هذا الشيء غيّر طريقة تفكيري",
+    "شاهد للنهاية",
+    "أغلب الناس ما يعرفون هذا",
+    "احفظ هذا قبل ما يختفي",
+    "سر لا أحد يتكلم عنه"
+  ]
+}
