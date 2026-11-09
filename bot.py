@@ -90,7 +90,9 @@ BUCKET = "reels"
 
 
 def sb_headers(extra=None):
-    h = {"Authorization": f"Bearer {SB_KEY}", "apikey": SB_KEY}
+    h = {"apikey": SB_KEY}
+    if not SB_KEY.startswith("sb_"):  # legacy JWT keys also go in Authorization
+        h["Authorization"] = f"Bearer {SB_KEY}"
     h.update(extra or {})
     return h
 
