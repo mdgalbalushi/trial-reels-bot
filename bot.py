@@ -84,7 +84,9 @@ def score(m):
         return 10 * m.get("like_count", 0) + 20 * m.get("comments_count", 0)
 
 
-SB_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+import urllib.parse
+_u = urllib.parse.urlparse(os.environ.get("SUPABASE_URL", "").strip())
+SB_URL = f"{_u.scheme}://{_u.netloc}" if _u.netloc else ""  # drop /rest/v1 etc.
 SB_KEY = os.environ.get("SUPABASE_KEY", "")
 BUCKET = "reels"
 
