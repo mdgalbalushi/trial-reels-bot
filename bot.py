@@ -84,18 +84,30 @@ def score(m):
         return 10 * m.get("like_count", 0) + 20 * m.get("comments_count", 0)
 
 
-def publish_trial(path, caption):
-    trial = json.dumps({"graduation_strategy": CFG["graduation_strategy"]})
-    c = api("POST", f"{IG_ID}/media", media_type="REELS", upload_type="resumable",
-            caption=caption[:2200], trial_params=trial)
-    cid = c["id"]
-    uri = c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/{VER}/{cid}"
-    size = os.path.getsize(path)
-    with open(path, "rb") as f:
-        r = requests.post(uri, data=f, timeout=900, headers={
-            "Authorization": f"OAuth {TOKEN}", "offset": "0", "file_size": str(size)})
-    if not r.ok:
-        raise RuntimeError(f"upload failed: {r.text[:300]}")
+def public_url(path):
+    """Free temporary public hosting so Instagram can fetch the video (video_url)."""
+    hosts = [
+        ("https://litterbox.catbox.moe/resources/internals/api.php",
+         {"reqtype": "fileupload", "time": "12h"}, "fileToUpload", lambda r: r.text.strip()),
+        ("https://tmpfiles.org/api/v1/upload", {}, "file",
+         lambda r: r.json()["data"]["url"].replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)),
+        ("https://0x0.st", {}, "file", lambda r: r.text.strip()),
+    ]
+    for url, data, field, parse in hosts:
+        try:
+            with open(path, "rb") as f:
+                r = requests.post(url, data=data, files={field: (os.path.basename(path), f, "video/mp4")},
+                                  headers={"User-Agent": "trial-reels-bot/1.0"}, timeout=300)
+            link = parse(r)
+            if r.ok and link.startswith("http"):
+                return link.replace("http://", "https://", 1)
+            log("host failed", url, r.status_code, r.text[:120])
+        except Exception as e:
+            log("host failed", url, e)
+    raise RuntimeError("no free host accepted the upload")
+
+
+def wait_and_publish(cid):
     for _ in range(60):  # up to ~10 min of processing
         s = api("GET", cid, fields="status_code,status")
         if s.get("status_code") == "FINISHED":
@@ -103,8 +115,16 @@ def publish_trial(path, caption):
         if s.get("status_code") in ("ERROR", "EXPIRED"):
             raise RuntimeError(f"processing failed: {s}")
         time.sleep(10)
-    p = api("POST", f"{IG_ID}/media_publish", creation_id=cid)
-    return p["id"]
+    return api("POST", f"{IG_ID}/media_publish", creation_id=cid)["id"]
+
+
+def publish_trial(path, caption):
+    trial = json.dumps({"graduation_strategy": CFG["graduation_strategy"]})
+    link = public_url(path)
+    log("hosted at", link)
+    c = api("POST", f"{IG_ID}/media", media_type="REELS", video_url=link,
+            caption=caption[:2200], trial_params=trial)
+    return wait_and_publish(c["id"])
 
 
 # ---------------------------------------------------------------- text
