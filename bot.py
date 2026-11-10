@@ -112,6 +112,17 @@ def supabase_upload(path):
     return f"{SB_URL}/storage/v1/object/public/{BUCKET}/{name}"
 
 
+def mark_seen(media_id):
+    """Tell the Supabase poller this media is our own trial reel (don't treat as a new reel)."""
+    if SB_URL and SB_KEY:
+        try:
+            requests.post(f"{SB_URL}/rest/v1/bot_seen", json=[{"id": media_id}], timeout=30,
+                          headers=sb_headers({"Content-Type": "application/json",
+                                              "Prefer": "resolution=ignore-duplicates"}))
+        except Exception as e:
+            log("mark_seen failed", e)
+
+
 def supabase_delete(link):
     if SB_URL and link.startswith(SB_URL):
         name = link.rsplit("/", 1)[1]
@@ -541,6 +552,7 @@ def burst(reel_id):
                                   "hook": p["hook"],
                                   "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
                     STATE_F.write_text(json.dumps(state, ensure_ascii=False, indent=1))
+                    mark_seen(pid)
                 elif st in ("ERROR", "EXPIRED"):
                     log(f"FAILED processing #{p['i']}: {st}")
                 else:

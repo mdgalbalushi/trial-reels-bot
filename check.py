@@ -28,6 +28,9 @@ if not pick:  # nothing new: run a queued reel whose wait is over
     for p in load("pending.json", []):
         if datetime.datetime.fromisoformat(p["after"]) <= now:
             pick = p["reel"]; break
+if pick and os.environ.get("REEL") and (pick in ours or (pick in done and pick not in
+        {p["reel"] for p in load("pending.json", [])})):
+    pick = None  # one of our own trial reels, or already handled
 print("new reel:", pick)
 with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
     f.write(f"reel={pick or ''}\n")

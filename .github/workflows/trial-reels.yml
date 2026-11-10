@@ -2,7 +2,7 @@ name: trial-reels
 
 on:
   schedule:
-    - cron: "*/30 4-19 * * *"   # every 30 min, 8:00 AM - midnight Muscat
+    - cron: "17 2 * * *"   # daily backup check + token refresh (main trigger: Supabase poller)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -43,7 +43,7 @@ jobs:
 
   burst:
     needs: check
-    if: ${{ needs.check.outputs.reel != '' }}
+    if: ${{ needs.check.outputs.reel != '' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -68,7 +68,7 @@ jobs:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
-          NEW=$(python bot.py --refresh-token) && echo "::add-mask::$NEW" && gh secret set IG_TOKEN --body "$NEW" --repo ${{ github.repository }} && echo "token refreshed"
+          NEW=$(python bot.py --refresh-token) && echo "::add-mask::$NEW" && gh secret set IG_TOKEN --body "$NEW" --repo ${{ github.repository }} && echo "IG_TOKEN_NEW=$NEW" >> $GITHUB_ENV && echo "token refreshed"
 
       - name: Build and publish trial reels
         env:
@@ -79,6 +79,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           DRY_RUN: ${{ inputs.dry_run || '0' }}
+        if: ${{ needs.check.outputs.reel != '' }}
         run: python bot.py --burst ${{ needs.check.outputs.reel }}
 
       - name: Upload variants (dry run review)
@@ -89,6 +90,15 @@ jobs:
           path: work/*_*.mp4
           retention-days: 3
           if-no-files-found: ignore
+
+      - name: Sync state to Supabase poller
+        if: ${{ always() && inputs.dry_run != '1' }}
+        continue-on-error: true
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python sync.py
 
       - name: Save history
         if: ${{ always() && inputs.dry_run != '1' }}
