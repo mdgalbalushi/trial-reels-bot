@@ -52,7 +52,7 @@
     "gold": "#C9A46A",
     "tilt": -2
   },
-  "burst_count": 10,
+  "burst_count": 7,
   "quota_reserve": 6,
   "delay_minutes": 10,
   "max_age_hours": 30,

@@ -569,9 +569,21 @@ def burst(reel_id):
     log("done:", sum(1 for s in state if s["source"] == reel_id), "published for", m["permalink"])
 
 
+def drain():
+    """Publish queued reels whose wait is over, while trial slots remain."""
+    for p in list(load_json(PEND_F, [])):
+        free, _ = trial_slots(load_state())
+        if free <= 0:
+            return log("no trial slots left; queue waits")
+        if datetime.datetime.fromisoformat(p["after"]) <= utcnow():
+            burst(p["reel"])
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--burst":
         burst(sys.argv[2])
+        if not DRY:
+            drain()
     elif len(sys.argv) > 2 and sys.argv[1] == "--test-variants":
         for i, sp in enumerate(variant_specs("t", 5), 1):
             log("built", build_spec(sys.argv[2], sp, random.choice(CFG["hooks"]), WORK / f"test_{i}_{sp['style']}.mp4"))
