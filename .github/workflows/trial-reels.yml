@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "23 * * * *"   # hourly backup check (main trigger: Supabase poller every 5 min)
     - cron: "17 2 * * *"   # daily token refresh + sync
+    - cron: "26 8,16 * * *"   # reel slots 12:26 / 20:26 Muscat
   workflow_dispatch:
     inputs:
       dry_run:
@@ -33,6 +34,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: Publish scheduled reel (if due)
+        continue-on-error: true
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_GRAPH_HOST: ${{ vars.IG_GRAPH_HOST || 'graph.instagram.com' }}
+        run: |
+          python3 reels.py
+          git config user.name "trial-bot"; git config user.email "trial-bot@users.noreply.github.com"
+          git add state/reels_done.json
+          git diff --cached --quiet || (git commit -m "reel published $(date -u +%F)" && git pull --rebase -q && git push)
       - id: c
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}

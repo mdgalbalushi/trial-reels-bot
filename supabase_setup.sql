@@ -77,3 +77,7 @@ end $$;
 
 select cron.unschedule('trial-bot-poll') where exists (select 1 from cron.job where jobname = 'trial-bot-poll');
 select cron.schedule('trial-bot-poll', '*/5 * * * *', 'select public.bot_poll()');
+
+-- reel slots: wake GitHub at 12:26 and 20:26 Muscat to publish the scheduled reel
+select cron.unschedule('reel-slots') where exists (select 1 from cron.job where jobname = 'reel-slots');
+select cron.schedule('reel-slots', '26 8,16 * * *', 'select public.bot_dispatch(null)');

@@ -1,0 +1,178 @@
+[
+ {
+  "slot": "2026-11-12 12:30",
+  "key": "07_W06",
+  "drive_id": "1hAz61n5MUd0diVAOFK9XQ7N2Bi3t0b7O",
+  "line1": "طبق واحد… وطابور!",
+  "line2": "مطعم الطبق الواحد: كيف يربح فعلاً؟",
+  "keyword": "تركيز"
+ },
+ {
+  "slot": "2026-11-12 20:30",
+  "key": "08_W07",
+  "drive_id": "1WG1BASzuQ53tzEbLcnhLgHiZCYS7Dr-6",
+  "line1": "ليش تحب الاشتراك؟",
+  "line2": "مغسلة السيارات: كيف يربح فعلاً؟",
+  "keyword": "اشتراك"
+ },
+ {
+  "slot": "2026-11-13 12:30",
+  "key": "09_W08",
+  "drive_id": "1LOZFLhUpYnKVcFYTAWNsY48y9tyo4SJg",
+  "line1": "ليش أغلى بثلاث مرات؟",
+  "line2": "العسل العُماني: كيف يربح فعلاً؟",
+  "keyword": "قصة"
+ },
+ {
+  "slot": "2026-11-13 20:30",
+  "key": "10_W09",
+  "drive_id": "1naonrYld7czVyrtOhGUnn0XMmURLnxav",
+  "line1": "يربح من الغايبين!",
+  "line2": "صالة الجيم: كيف يربح فعلاً؟",
+  "keyword": "تسعير"
+ },
+ {
+  "slot": "2026-11-14 12:30",
+  "key": "11_W10",
+  "drive_id": "1e38eIsVHgNAgsVgE-qr_WT8QudPZjEeC",
+  "line1": "يبيع بدون محل!",
+  "line2": "عطور بدون محل: كيف يربح فعلاً؟",
+  "keyword": "قنوات"
+ },
+ {
+  "slot": "2026-11-14 20:30",
+  "key": "12_W11",
+  "drive_id": "1_apCEhI-N88FAjFNYCjk3qRSsNHQj1jv",
+  "line1": "ليش تسكّر بسرعة؟",
+  "line2": "المقاهي تسكّر: كيف يربح فعلاً؟",
+  "keyword": "تعادل"
+ },
+ {
+  "slot": "2026-11-15 12:30",
+  "key": "13_W12",
+  "drive_id": "1vbgB-keJlpX9rQTlN8hy_laUzvEqg0mN",
+  "line1": "بموعد… وبثلاث أضعاف",
+  "line2": "الحلاق بالموعد: كيف يربح فعلاً؟",
+  "keyword": "تميز"
+ },
+ {
+  "slot": "2026-11-15 20:30",
+  "key": "14_W13",
+  "drive_id": "1-ByqpbO16wK28mgBXeJ_uuX2sEKPbmMP",
+  "line1": "يشحن بنص السعر",
+  "line2": "شحن صلالة مسقط: كيف يربح فعلاً؟",
+  "keyword": "شراكة"
+ },
+ {
+  "slot": "2026-11-16 12:30",
+  "key": "15_W14",
+  "drive_id": "1PdvDXlcBE1QAL4zy7WeuxSNNkBX7sGpz",
+  "line1": "ليش الحلاوة هنا؟",
+  "line2": "حلاوة الصيدلية: كيف يربح فعلاً؟",
+  "keyword": "متقاطع"
+ },
+ {
+  "slot": "2026-11-16 20:30",
+  "key": "16_W15",
+  "drive_id": "15E7jRWBvZAqbMuPrvHi1CPBuyMfDszOt",
+  "line1": "بدأت لجاراتها بس",
+  "line2": "المطبخ المنزلي: كيف يربح فعلاً؟",
+  "keyword": "عميل"
+ },
+ {
+  "slot": "2026-11-17 12:30",
+  "key": "17_W16",
+  "drive_id": "1jNCK1pM6FTDL-UI6nqSnzIV7Z5QEB4ld",
+  "line1": "الجوال ما يربّح!",
+  "line2": "محل الجوالات: كيف يربح فعلاً؟",
+  "keyword": "خطاف"
+ },
+ {
+  "slot": "2026-11-17 20:30",
+  "key": "18_W17",
+  "drive_id": "1jGe5SoVRZQSoYIN64gvn_p4cFGZjeX5X",
+  "line1": "السعر بدون «ريال»",
+  "line2": "أسعار المطاعم الفاخرة: كيف يربح فعلاً؟",
+  "keyword": "سعر"
+ },
+ {
+  "slot": "2026-11-18 12:30",
+  "key": "19_W18",
+  "drive_id": "1UJB-6RTM41xIBXCgAdAycbk1isdp8brN",
+  "line1": "نفس الغرفة… ضعف السعر",
+  "line2": "الفندق والسعر المتغير: كيف يربح فعلاً؟",
+  "keyword": "ديناميكي"
+ },
+ {
+  "slot": "2026-11-18 20:30",
+  "key": "20_W19",
+  "drive_id": "1FlEDexEdK-rclUqTzuVSYzFYeIg2fbYo",
+  "line1": "يبيع بن أكثر من القهوة",
+  "line2": "كوفي يبيع البن: كيف يربح فعلاً؟",
+  "keyword": "تنويع"
+ },
+ {
+  "slot": "2026-11-19 12:30",
+  "key": "21_W20",
+  "drive_id": "1xLDw_SCHKq4XR4t9gM6tgX2yM6jalOv5",
+  "line1": "أول رحلة مجاناً… ليش؟",
+  "line2": "رحلة التاكسي المجانية: كيف يربح فعلاً؟",
+  "keyword": "اكتساب"
+ },
+ {
+  "slot": "2026-11-19 20:30",
+  "key": "22_W21",
+  "drive_id": "1yPLQGCgkxVwGXpSm--G1A1nlvOGUC-cU",
+  "line1": "الزوار أربح من التمر",
+  "line2": "مزرعة الزوار: كيف يربح فعلاً؟",
+  "keyword": "مورد"
+ },
+ {
+  "slot": "2026-11-20 12:30",
+  "key": "23_W22",
+  "drive_id": "1UecUrK41cutQyJXr3SIVMHu_hwcewWyQ",
+  "line1": "يربح بدون إعلانات",
+  "line2": "يوتيوبر بدون إعلانات: كيف يربح فعلاً؟",
+  "keyword": "مجتمع"
+ },
+ {
+  "slot": "2026-11-20 20:30",
+  "key": "24_W23",
+  "drive_id": "15WVWCQt1GX5IcgEaUQNW_FDeHWZgHLq7",
+  "line1": "بطاقة مجانية… ليش؟",
+  "line2": "بطاقة البنك المجانية: كيف يربح فعلاً؟",
+  "keyword": "مجاني"
+ },
+ {
+  "slot": "2026-11-21 12:30",
+  "key": "25_W24",
+  "drive_id": "1tS8GObp6KBl3lvuYE7aVq_H7xmg55Eqz",
+  "line1": "الكل يمدحه… وسكّر!",
+  "line2": "المحل الممدوح اللي سكّر: كيف يربح فعلاً؟",
+  "keyword": "ملاءمة"
+ },
+ {
+  "slot": "2026-11-21 20:30",
+  "key": "26_W25",
+  "drive_id": "1592jMEiin-pf6_-5iuWaRDhvdkJVXNCo",
+  "line1": "ما قدروا يقلّدونه",
+  "line2": "مندي ما ينقلّد: كيف يربح فعلاً؟",
+  "keyword": "سر"
+ },
+ {
+  "slot": "2026-11-22 12:30",
+  "key": "27_W26",
+  "drive_id": "1JLqIbkk_4OvLV5mIRSUAKoxnCBlE7oR5",
+  "line1": "الإيجار يقتل المشاريع",
+  "line2": "الإيجار يقتل المشاريع: كيف يربح فعلاً؟",
+  "keyword": "ثابت"
+ },
+ {
+  "slot": "2026-11-22 20:30",
+  "key": "28_W27",
+  "drive_id": "1iqym316hiSFqoPnQ45UVmk2M0B23nddO",
+  "line1": "الحين دورك",
+  "line2": "حلل مشروعك في 9 أسئلة: كيف يربح فعلاً؟",
+  "keyword": "مخطط"
+ }
+]
