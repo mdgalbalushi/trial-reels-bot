@@ -85,8 +85,8 @@ def send(uid, text):
 
 
 now = datetime.datetime.now(datetime.timezone.utc)
-convs = api("GET", f"{ME}/conversations", platform="instagram", limit=50,
-            fields="updated_time,participants,messages.limit(25){message,from,created_time}").get("data", [])
+convs = api("GET", f"{ME}/conversations", platform="instagram", limit=40,
+            fields="updated_time,participants").get("data", [])
 sent = 0
 for c in convs:
     if now - ts(c["updated_time"]) > datetime.timedelta(hours=24):
@@ -95,7 +95,11 @@ for c in convs:
     if len(people) != 1:
         continue  # skip groups
     other = people[0]
-    msgs = sorted(c.get("messages", {}).get("data", []), key=lambda m: m["created_time"])
+    try:
+        msgs = api("GET", f"{c['id']}/messages", fields="message,from,created_time", limit=25).get("data", [])
+    except Exception as e:
+        print("FAILED reading", other.get("username"), e); continue
+    msgs = sorted(msgs, key=lambda m: m["created_time"])
     mine = lambda m: m["from"]["id"] != other["id"]
     theirs = [m for m in msgs if not mine(m)]
     if not theirs:
