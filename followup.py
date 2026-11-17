@@ -17,6 +17,7 @@ DRY = os.environ.get("DRY_RUN") == "1"
 
 GUIDE_MARK = "1S-OgP6QcQamLJXrKWANx5NryLAVEl6f8"          # Drive id of the guide (in the delivery DM)
 FOLLOW_MARK = "ما أصعب شيء يواجهك الحين في مشروعك"
+FOLLOW_DETECT = ("أصعب شيء يواجهك", "اصعب شيء يواجهك", "أصعب شي يواجهك", "اصعب شي يواجهك")  # also matches manual sends
 TIP_MARK = "نصيحتي لك:"
 FOLLOWUP = ("كيف وجدت الدليل؟ 🙏\n" + FOLLOW_MARK + "؟\n"
             "١) الفكرة\n٢) التمويل\n٣) أول عملاء\n٤) التسعير والربح\n"
@@ -108,7 +109,7 @@ for c in convs:
     if now - last_theirs > datetime.timedelta(hours=23, minutes=30):
         continue
     guide = next((m for m in msgs if mine(m) and GUIDE_MARK in (m.get("message") or "")), None)
-    follow = next((m for m in msgs if mine(m) and FOLLOW_MARK in (m.get("message") or "")), None)
+    follow = next((m for m in reversed(msgs) if mine(m) and any(d in (m.get("message") or "") for d in FOLLOW_DETECT)), None)
     tip = next((m for m in msgs if mine(m) and TIP_MARK in (m.get("message") or "") or
                 (mine(m) and "وصلتني ملاحظتك" in (m.get("message") or ""))), None)
     try:
