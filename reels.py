@@ -34,6 +34,15 @@ for r in json.loads((ROOT / "reels_schedule.json").read_text(encoding="utf-8")):
 if not due:
     raise SystemExit(print("no reel due"))
 
+# duplicate guard: never publish the same video twice as a regular reel
+recent = call("GET", f"{IG}/media", fields="id,caption,media_product_type,permalink", limit=50).get("data", [])
+dup = next((m for m in recent if m.get("media_product_type") == "REELS"
+            and due["line2"] in (m.get("caption") or "")), None)
+if dup:
+    done.append(due["key"])
+    DONE_F.write_text(json.dumps(done, indent=1))
+    raise SystemExit(print("already on account, skipped", due["key"], dup.get("permalink")))
+
 print("publishing", due["key"])
 video = f"https://drive.usercontent.google.com/download?id={due['drive_id']}&export=download&confirm=t"
 c = call("POST", f"{IG}/media", media_type="REELS", video_url=video, share_to_feed="true",

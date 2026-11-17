@@ -514,7 +514,10 @@ def burst(reel_id):
         processed.append(reel_id)
     PROC_F.write_text(json.dumps(processed[-200:], indent=1))
     PEND_F.write_text(json.dumps([p for p in load_json(PEND_F, []) if p["reel"] != reel_id], indent=1))
-    n = CFG["burst_count"]
+    # only top up to burst_count: a re-run of a queued/partial burst must not publish extra copies
+    n = CFG["burst_count"] - sum(1 for s in state if s.get("source") == reel_id)
+    if n <= 0:
+        return log("already has", CFG["burst_count"], "trial reels:", reel_id)
     if not DRY:
         free, nxt = trial_slots(state)
         n = max(0, min(n, quota_left(), free))
@@ -571,7 +574,11 @@ def burst(reel_id):
 
 def drain():
     """Publish queued reels whose wait is over, while trial slots remain."""
-    for p in list(load_json(PEND_F, [])):
+    # drop stale queue entries (older than 36h) so they don't eat today's trial slots
+    keep = [p for p in load_json(PEND_F, []) if utcnow() - datetime.datetime.fromisoformat(p["after"])
+            < datetime.timedelta(hours=36)]
+    PEND_F.write_text(json.dumps(keep, indent=1))
+    for p in keep:
         free, _ = trial_slots(load_state())
         if free <= 0:
             return log("no trial slots left; queue waits")
