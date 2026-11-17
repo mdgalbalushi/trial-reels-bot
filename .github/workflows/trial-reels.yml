@@ -25,6 +25,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  followup:
+    # guide follow-up + lead capture for @mohad_darwish (hourly)
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '23 * * * *' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Follow up guide recipients
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_GRAPH_HOST: ${{ vars.IG_GRAPH_HOST || 'graph.instagram.com' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || '0' }}
+        run: python3 followup.py
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
