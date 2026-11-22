@@ -542,36 +542,57 @@ def burst(reel_id):
             pending.append({"cid": c["id"], "link": link, "hook": hook, "style": spec["style"], "i": i})
         except Exception as e:
             log("FAILED build/upload", i, e)
-    gap = CFG.get("trial_gap_minutes", 30) * 60          # spacing between published trial reels
+    # Publish one container at a time, trial_gap_minutes apart. Poll only the next container,
+    # once a minute: polling everything every 20 s blew the app's API request limit (22 Nov).
+    gap = CFG.get("trial_gap_minutes", 30) * 60
     last_pub = 0.0
-    deadline, fails = time.time() + 20 * 60 + gap * len(pending), 0
-    while pending and time.time() < deadline:
-        time.sleep(20)
-        for p in list(pending):
+    for p in list(pending):
+        wait = last_pub + gap - time.time()
+        if last_pub and wait > 0:
+            time.sleep(wait)
+        st, t0 = None, time.time()
+        while time.time() - t0 < 15 * 60:
             try:
                 st = api("GET", p["cid"], fields="status_code").get("status_code")
-                if st == "FINISHED" and time.time() - last_pub < gap:
-                    continue                                   # ready, but wait for the 30-min spacing
-                if st == "FINISHED":
-                    last_pub = time.time()
+            except Exception as e:
+                log(f"status check #{p['i']} failed: {e}"); st = None
+            if st in ("FINISHED", "ERROR", "EXPIRED"):
+                break
+            time.sleep(60)
+        try:
+            if st != "FINISHED":
+                log(f"FAILED processing #{p['i']}: {st}")
+            else:
+                pid = api("POST", f"{IG_ID}/media_publish", creation_id=p["cid"])["id"]
+                last_pub = time.time()
+                log(f"published trial #{p['i']} {pid} [{p['style']}] {p['hook']}")
+                state.append({"source": reel_id, "variant": f"{p['i']}-{p['style']}", "posted_id": pid,
+                              "hook": p["hook"],
+                              "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+                STATE_F.write_text(json.dumps(state, ensure_ascii=False, indent=1))
+                mark_seen(pid)
+        except Exception as e:
+            log(f"FAILED publish #{p['i']}: {e}")
+            if "request limit" in str(e).lower():       # app API limit: wait it out, then one retry
+                time.sleep(15 * 60)
+                try:
                     pid = api("POST", f"{IG_ID}/media_publish", creation_id=p["cid"])["id"]
-                    log(f"published trial #{p['i']} {pid} [{p['style']}] {p['hook']}")
+                    last_pub = time.time()
+                    log(f"published trial #{p['i']} {pid} (after limit wait)")
                     state.append({"source": reel_id, "variant": f"{p['i']}-{p['style']}", "posted_id": pid,
                                   "hook": p["hook"],
                                   "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
                     STATE_F.write_text(json.dumps(state, ensure_ascii=False, indent=1))
                     mark_seen(pid)
-                elif st in ("ERROR", "EXPIRED"):
-                    log(f"FAILED processing #{p['i']}: {st}")
-                else:
-                    continue
-            except Exception as e:
-                log(f"FAILED publish #{p['i']}: {e}")
-                fails += 1
-                if fails >= 2 or "limit" in str(e).lower():
-                    log("Instagram trial limit reached, stopping"); deadline = 0
-                    queue_later(reel_id, trial_slots(state)[1])
-            supabase_delete(p["link"]); pending.remove(p)
+                except Exception as e2:
+                    log(f"FAILED again #{p['i']}: {e2}; queueing the rest")
+                    queue_later(reel_id, utcnow() + datetime.timedelta(hours=1))
+                    break
+            elif "limit" in str(e).lower():
+                log("Instagram trial limit reached, stopping")
+                queue_later(reel_id, trial_slots(state)[1])
+                break
+        supabase_delete(p["link"]); pending.remove(p)
     for p in pending:
         supabase_delete(p["link"])
     log("done:", sum(1 for s in state if s["source"] == reel_id), "published for", m["permalink"])
