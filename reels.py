@@ -1,3 +1,4 @@
+import os
 """Publish the scheduled «كيف يربح؟» reels (stdlib only, no Claude needed).
 Publishes at most one due reel per run: slot passed (or within 5 min) and not older than 6 hours."""
 import datetime, json, os, pathlib, time, urllib.parse, urllib.request
@@ -67,3 +68,6 @@ pid = call("POST", f"{IG}/media_publish", creation_id=c["id"])["id"]
 done.append(due["key"])
 DONE_F.write_text(json.dumps(done, indent=1))
 print("published", due["key"], pid)
+if os.environ.get("GITHUB_OUTPUT"):        # hand the new reel straight to the burst job
+    with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+        f.write(f"reel={pid}\n")

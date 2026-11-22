@@ -46,12 +46,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
-      reel: ${{ steps.c.outputs.reel }}
+      reel: ${{ steps.pub.outputs.reel || steps.c.outputs.reel }}
+      fresh: ${{ steps.pub.outputs.reel != '' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
       - name: Publish scheduled reel (if due)
+        id: pub
         continue-on-error: true
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
@@ -63,6 +65,7 @@ jobs:
           git add state/reels_done.json
           git diff --cached --quiet || (git commit -m "reel published $(date -u +%F)" && git pull --rebase -q && git push)
       - id: c
+        if: ${{ steps.pub.outputs.reel == '' }}
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
@@ -110,7 +113,10 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           DRY_RUN: ${{ inputs.dry_run || '0' }}
         if: ${{ needs.check.outputs.reel != '' }}
-        run: python bot.py --burst ${{ needs.check.outputs.reel }}
+        run: |
+          # a reel published in this same run: give it 10 minutes before the first trial reel
+          if [ "${{ needs.check.outputs.fresh }}" = "1" ]; then sleep 600; fi
+          python bot.py --burst ${{ needs.check.outputs.reel }}
 
       - name: Upload variants (dry run review)
         if: ${{ always() && inputs.dry_run == '1' }}
