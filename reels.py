@@ -44,16 +44,25 @@ if dup:
     raise SystemExit(print("already on account, skipped", due["key"], dup.get("permalink")))
 
 print("publishing", due["key"])
-video = f"https://drive.usercontent.google.com/download?id={due['drive_id']}&export=download&confirm=t"
-c = call("POST", f"{IG}/media", media_type="REELS", video_url=video, share_to_feed="true",
-         caption=CAPTION.format(**due))
-for _ in range(60):
-    st = call("GET", c["id"], fields="status_code").get("status_code")
+urls = [f"https://drive.usercontent.google.com/download?id={due['drive_id']}&export=download&confirm=t",
+        f"https://drive.google.com/uc?export=download&id={due['drive_id']}&confirm=t"]
+c = None
+for attempt in range(4):                     # Instagram sometimes fails to fetch from Drive: retry
+    video = urls[attempt % 2]
+    c = call("POST", f"{IG}/media", media_type="REELS", video_url=video, share_to_feed="true",
+             caption=CAPTION.format(**due))
+    st = None
+    for _ in range(60):
+        st = call("GET", c["id"], fields="status_code").get("status_code")
+        if st in ("FINISHED", "ERROR", "EXPIRED"):
+            break
+        time.sleep(10)
     if st == "FINISHED":
         break
-    if st in ("ERROR", "EXPIRED"):
-        raise SystemExit(f"processing failed: {st}")
-    time.sleep(10)
+    print(f"processing failed ({st}) on attempt {attempt + 1}, retrying")
+    time.sleep(30)
+else:
+    raise SystemExit("processing failed after 4 attempts")
 pid = call("POST", f"{IG}/media_publish", creation_id=c["id"])["id"]
 done.append(due["key"])
 DONE_F.write_text(json.dumps(done, indent=1))

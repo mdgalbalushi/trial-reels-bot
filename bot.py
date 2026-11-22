@@ -542,13 +542,18 @@ def burst(reel_id):
             pending.append({"cid": c["id"], "link": link, "hook": hook, "style": spec["style"], "i": i})
         except Exception as e:
             log("FAILED build/upload", i, e)
-    deadline, fails = time.time() + 20 * 60, 0
+    gap = CFG.get("trial_gap_minutes", 30) * 60          # spacing between published trial reels
+    last_pub = 0.0
+    deadline, fails = time.time() + 20 * 60 + gap * len(pending), 0
     while pending and time.time() < deadline:
         time.sleep(20)
         for p in list(pending):
             try:
                 st = api("GET", p["cid"], fields="status_code").get("status_code")
+                if st == "FINISHED" and time.time() - last_pub < gap:
+                    continue                                   # ready, but wait for the 30-min spacing
                 if st == "FINISHED":
+                    last_pub = time.time()
                     pid = api("POST", f"{IG_ID}/media_publish", creation_id=p["cid"])["id"]
                     log(f"published trial #{p['i']} {pid} [{p['style']}] {p['hook']}")
                     state.append({"source": reel_id, "variant": f"{p['i']}-{p['style']}", "posted_id": pid,

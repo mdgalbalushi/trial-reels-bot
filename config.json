@@ -56,5 +56,6 @@
   "quota_reserve": 6,
   "delay_minutes": 10,
   "max_age_hours": 30,
-  "daily_trial_cap": 20
+  "daily_trial_cap": 20,
+  "trial_gap_minutes": 30
 }
