@@ -528,11 +528,21 @@ def burst(reel_id):
         return log("nothing to do (quota or no media_url)")
     src = download(m["media_url"], str(WORK / f"{reel_id}.mp4"))
     hooks, specs = make_hooks(m.get("caption"), n), variant_specs(reel_id, n)
+    # Prebuilt re-designs (different theme/layout/background/captions/music, mirrored art):
+    # Instagram flags light overlays of the same video as "looks like something you shared before".
+    pre = next((v for k, v in CFG.get("prebuilt", {}).items() if k in (m.get("caption") or "")), [])
+    used = {s.get("hook") for s in state if s.get("source") == reel_id}
+    pre = [p for p in pre if p["hook"] not in used][:n]
+    if pre:
+        hooks = [p["hook"] for p in pre]
+        specs = [{"style": "redesign", "file": p["file"]} for p in pre]
+        log("using", len(pre), "prebuilt redesigned variants")
     trial = json.dumps({"graduation_strategy": CFG["graduation_strategy"]})
     pending = []  # build + upload + create containers; Instagram processes them in parallel
     for i, (hook, spec) in enumerate(zip(hooks, specs), 1):
         try:
-            out = build_spec(src, spec, hook, WORK / f"{reel_id}_{i:02d}_{spec['style']}.mp4")
+            out = (str(ROOT / spec["file"]) if spec.get("file")
+                   else build_spec(src, spec, hook, WORK / f"{reel_id}_{i:02d}_{spec['style']}.mp4"))
             if DRY:
                 log("DRY RUN built", out, "|", hook); continue
             link = public_url(out)
