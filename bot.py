@@ -396,6 +396,9 @@ def load_json(f, default):
 
 def make_hooks(caption, n):
     hooks = []
+    for k, v in CFG.get("hook_sets", {}).items():   # hand-written hooks for a scheduled series
+        if k in (caption or ""):
+            return [v[i % len(v)] for i in range(n)]
     if GEMINI:
         try:
             prompt = (f"أنت كاتب محتوى فيروسي لإنستغرام. اكتب {n} جملة افتتاحية (hook) مختلفة تماماً لريل، "

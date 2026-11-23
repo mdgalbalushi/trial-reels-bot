@@ -25,6 +25,25 @@ def call(method, path, **p):
         raise RuntimeError(e.read().decode()[:300])
 
 
+def supabase_url(path):
+    """Upload a repo video to the public Supabase bucket the bot already uses; return its public link."""
+    u = urllib.parse.urlparse(os.environ["SUPABASE_URL"]); base = f"{u.scheme}://{u.netloc}"
+    key = os.environ["SUPABASE_KEY"]; bucket = "reels"
+    h = {"apikey": key}
+    if not key.startswith("sb_"):
+        h["Authorization"] = f"Bearer {key}"
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"{base}/storage/v1/bucket", method="POST",
+            data=json.dumps({"id": bucket, "name": bucket, "public": True}).encode(),
+            headers={**h, "Content-Type": "application/json"}), timeout=60)
+    except urllib.error.HTTPError:
+        pass  # bucket already exists
+    name = f"{int(time.time())}_{path.name}"
+    urllib.request.urlopen(urllib.request.Request(f"{base}/storage/v1/object/{bucket}/{name}", method="POST",
+        data=path.read_bytes(), headers={**h, "Content-Type": "video/mp4", "x-upsert": "true"}), timeout=600)
+    return f"{base}/storage/v1/object/public/{bucket}/{name}"
+
+
 done = json.loads(DONE_F.read_text()) if DONE_F.exists() else []
 now = datetime.datetime.now(MCT)
 due = None
@@ -37,21 +56,26 @@ if not due:
 
 # duplicate guard: never publish the same video twice as a regular reel
 recent = call("GET", f"{IG}/media", fields="id,caption,media_product_type,permalink", limit=50).get("data", [])
+match = due.get("match") or due["line2"]
 dup = next((m for m in recent if m.get("media_product_type") == "REELS"
-            and due["line2"] in (m.get("caption") or "")), None)
+            and match in (m.get("caption") or "")), None)
 if dup:
     done.append(due["key"])
     DONE_F.write_text(json.dumps(done, indent=1))
     raise SystemExit(print("already on account, skipped", due["key"], dup.get("permalink")))
 
 print("publishing", due["key"])
-urls = [f"https://drive.usercontent.google.com/download?id={due['drive_id']}&export=download&confirm=t",
-        f"https://drive.google.com/uc?export=download&id={due['drive_id']}&confirm=t"]
+if due.get("file"):                          # video kept in this repo: host it on Supabase storage
+    urls = [supabase_url(ROOT / due["file"])]
+else:
+    urls = [f"https://drive.usercontent.google.com/download?id={due['drive_id']}&export=download&confirm=t",
+            f"https://drive.google.com/uc?export=download&id={due['drive_id']}&confirm=t"]
+caption = due["caption"] if due.get("caption") else CAPTION.format(**due)
 c = None
 for attempt in range(4):                     # Instagram sometimes fails to fetch from Drive: retry
-    video = urls[attempt % 2]
+    video = urls[attempt % len(urls)]
     c = call("POST", f"{IG}/media", media_type="REELS", video_url=video, share_to_feed="true",
-             caption=CAPTION.format(**due))
+             caption=caption[:2200])
     st = None
     for _ in range(60):
         st = call("GET", c["id"], fields="status_code").get("status_code")
