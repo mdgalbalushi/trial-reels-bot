@@ -491,6 +491,9 @@ def utcnow():
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+JOB_DEADLINE = time.time() + 310 * 60  # burst job timeout is 330 min
+
+
 def trial_slots(state):
     """Instagram allows ~20 trial reels per rolling 24h. Return (free slots, when the next slot frees)."""
     cap = CFG.get("daily_trial_cap", 20)
@@ -523,9 +526,14 @@ def burst(reel_id):
         return log("already has", CFG["burst_count"], "trial reels:", reel_id)
     if not DRY:
         free, nxt = trial_slots(state)
-        n = max(0, min(n, quota_left(), free))
+        # Don't give up when the rolling-24h trial cap is full: slots free up roughly every
+        # 30 min, so build everything now and wait for each slot inside this job (see loop below).
+        # Queueing for a later run failed in practice: GitHub drops scheduled runs (23 Nov).
+        n = max(0, min(n, quota_left()))
         if n == 0:
             return queue_later(reel_id, nxt)
+        if free < n:
+            log(f"trial cap: {free} free now, next slot frees {nxt.isoformat(timespec='minutes')}; will wait in-job")
     log(f"burst for {m['permalink']}: {n} trial reels")
     if not n or not m.get("media_url"):
         return log("nothing to do (quota or no media_url)")
@@ -563,6 +571,15 @@ def burst(reel_id):
         wait = last_pub + gap - time.time()
         if last_pub and wait > 0:
             time.sleep(wait)
+        free, nxt = trial_slots(state)
+        if free <= 0 and not DRY:
+            secs = (nxt - utcnow()).total_seconds()
+            if time.time() + secs > JOB_DEADLINE:
+                log("trial cap full past this job's time budget; queueing the rest")
+                queue_later(reel_id, nxt)
+                break
+            log(f"trial cap full; waiting {int(secs // 60)} min for a free slot")
+            time.sleep(max(0, secs))
         st, t0 = None, time.time()
         while time.time() - t0 < 15 * 60:
             try:
