@@ -5,6 +5,7 @@ on:
     - cron: "23 * * * *"   # hourly backup check (main trigger: Supabase poller every 5 min)
     - cron: "17 2 * * *"   # daily token refresh + sync
     - cron: "26 8,16 * * *"   # reel slots 12:26 / 20:26 Muscat
+    - cron: "*/10 8-10,16-18 * * *"   # retries: GitHub often drops scheduled runs; reels.py publishes once per slot
   workflow_dispatch:
     inputs:
       dry_run:
