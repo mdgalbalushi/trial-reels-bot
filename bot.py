@@ -130,8 +130,26 @@ def supabase_delete(link):
                         json={"prefixes": [name]})
 
 
+def fit_upload_size(path, limit_mb=45):
+    """Supabase free plan rejects objects over 50 MB (413 EntityTooLarge, 23 Nov: 5 of 10 trials lost).
+    Re-encode with a bitrate cap until the file fits."""
+    path = str(path)
+    if os.path.getsize(path) <= limit_mb * 1024 * 1024:
+        return path
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                               capture_output=True, text=True).stdout.strip() or 60)
+    kbps = int(limit_mb * 8 * 1024 * 0.85 / dur) - 160
+    out = path.rsplit(".", 1)[0] + "_fit.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-c:v", "libx264", "-preset", "veryfast",
+                    "-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{2 * kbps}k", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out], check=True)
+    log(f"re-encoded {os.path.basename(path)} {os.path.getsize(path) >> 20}MB -> {os.path.getsize(out) >> 20}MB")
+    return out
+
+
 def public_url(path):
     """Public link so Instagram can fetch the video (video_url). Supabase first, free hosts as fallback."""
+    path = fit_upload_size(path)
     if SB_URL and SB_KEY:
         return supabase_upload(path)
     hosts = [
