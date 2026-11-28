@@ -405,7 +405,7 @@ def refresh_token():
 # ================================================================ burst mode
 # 10+ min after each new regular reel: build N variants and publish them as Trial Reels.
 PROC_F = ROOT / "state" / "processed.json"
-STYLES = ["strip", "canvas", "zoomstrip", "badge", "zoombadge"]
+STYLES = ["canvas", "zoomstrip", "zoombadge", "canvas", "zoomstrip"]
 
 
 def load_json(f, default):
@@ -445,50 +445,90 @@ def make_hooks(caption, n):
 
 
 def variant_specs(seed, n):
+    """Each trial must look and sound different from the original, or Instagram flags it as a
+    re-share ("looks like something you shared before") and gives it no reach (28 Nov).
+    So every variant: a teaser opening taken from later in the video, a different frame/crop,
+    colour grade, grain, speed and a small pitch shift."""
     rnd = random.Random(seed)
     out = []
     for i in range(n):
         out.append({
             "style": STYLES[i % len(STYLES)],
-            "speed": rnd.choice([1.0, 1.02, 1.04, 1.06]),
-            "zoom": rnd.choice([1.05, 1.08, 1.12]),
-            "sat": round(rnd.uniform(1.0, 1.15), 2),
-            "con": round(rnd.uniform(1.0, 1.07), 2),
-            "trim": rnd.choice([0, 0, 0.3, 0.5]),
-            "hold": rnd.choice([3, 3.5, 4]),
+            "speed": rnd.choice([1.06, 1.08, 1.1, 1.12]),
+            "pitch": rnd.choice([0.96, 0.97, 1.03, 1.04]),
+            "zoom": rnd.choice([1.07, 1.09, 1.11]),
+            "panx": round(rnd.uniform(-0.025, 0.025), 3),
+            "rot": rnd.choice([-1.5, -1, 1, 1.5]),
+            "hue": rnd.choice([-10, -6, 6, 10]),
+            "sat": round(rnd.uniform(1.05, 1.2), 2),
+            "con": round(rnd.uniform(1.02, 1.08), 2),
+            "bri": round(rnd.uniform(-0.04, 0.04), 3),
+            "trim": rnd.choice([0.4, 0.7, 1.0]),
+            "teaser": round(0.35 + 0.4 * ((i * 0.37) % 1), 3),   # where the opening teaser is cut from
+            "teaser_len": rnd.choice([1.6, 2.0, 2.4]),
+            "hold": rnd.choice([3.5, 4]),
+            "frame": ["#5a1a1a", "#efe4cf", "#2a1a12", "#7a2e22"][i % 4],
         })
     return out
 
 
+def _dur(src):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src],
+                       capture_output=True, text=True)
+    return float(r.stdout.strip() or 30)
+
+
 def build_spec(src, spec, hook, out):
-    st, sp, z = spec["style"], spec["speed"], spec["zoom"]
-    eq = f"eq=saturation={spec['sat']}:contrast={spec['con']}"
+    st = spec["style"]
+    sp, z = spec["speed"], spec["zoom"]
+    look = (f"hue=h={spec['hue']},eq=saturation={spec['sat']}:contrast={spec['con']}:brightness={spec['bri']},"
+            f"noise=alls=7:allf=t,setsar=1")
     hy, by = CFG.get("hook_y", 0.145), CFG.get("badge_y", 0.74)
-    if st == "canvas":
-        v = (f"[0:v]split[a][b];[a]{FILL},scale=270:480,boxblur=10:1,scale=1080:1920,eq=brightness=-0.08[bg];"
-             f"[b]scale=900:1600:force_original_aspect_ratio=decrease,{eq}[fg];"
-             f"[bg][fg]overlay=(W-w)/2:(H-h)/2+110,setpts=PTS/{sp}[b2];"
-             f"[b2][1:v]overlay=(W-w)/2:40[v]")
-        kind, w = "strip", 1040
-    else:
-        if st.startswith("zoom"):
-            v = f"[0:v]{FILL},scale={int(1080*z)}:{int(1920*z)},crop=1080:1920,{eq},setpts=PTS/{sp}[b];"
-            hy, by = (hy - 0.5) * z + 0.5, (by - 0.5) * z + 0.5
-        else:
-            v = f"[0:v]{FIT},{eq},setpts=PTS/{sp}[b];"
-        kind = "badge" if st.endswith("badge") else "strip"
-        y = f"H*{by:.3f}" if kind == "badge" else f"H*{hy:.3f}-30"
-        v += f"[b][1:v]overlay=(W-w)/2:{y}:enable='lt(t,{spec['hold']})'[v]"
-        w = 820 if kind == "badge" else 1040
+
+    def layout(i, o):
+        if st == "canvas":
+            return (f"[{i}]split[{o}a][{o}b];[{o}a]{FILL},scale=270:480,boxblur=12:1,scale=1080:1920,"
+                    f"eq=brightness=-0.1,drawbox=x=0:y=0:w=iw:h=ih:color={spec['frame']}@0.35:t=fill[{o}bg];"
+                    f"[{o}b]scale=880:1564:force_original_aspect_ratio=decrease,rotate={spec['rot']}*PI/180:"
+                    f"fillcolor=none:ow=rotw(iw):oh=roth(ih),{look}[{o}fg];"
+                    f"[{o}bg][{o}fg]overlay=(W-w)/2:(H-h)/2+120,format=yuv420p,fps=30[{o}]")
+        zw, zh = int(1080 * z) // 2 * 2, int(1920 * z) // 2 * 2
+        cx = f"(iw-1080)/2+{spec['panx']}*iw"
+        return (f"[{i}]{FILL},scale={zw}:{zh},rotate={spec['rot']}*PI/180,"
+                f"crop=1080:1920:{cx}:(ih-1920)/2,{look},format=yuv420p,fps=30[{o}]")
+
+    if st != "canvas":
+        hy, by = (hy - 0.5) * z + 0.5, (by - 0.5) * z + 0.5
+    kind = "badge" if st.endswith("badge") else "strip"
+    w = 820 if kind == "badge" else 1040
+    y = "H*0.035" if st == "canvas" else (f"H*{by:.3f}" if kind == "badge" else f"H*{hy:.3f}-30")
     png = text_png(hook, str(out) + ".png", kind, w)
-    cmd = ["ffmpeg", "-y", "-v", "error"]
-    if spec["trim"]:
-        cmd += ["-ss", str(spec["trim"])]
-    cmd += ["-i", src, "-loop", "1", "-i", png, "-filter_complex", v, "-map", "[v]"]
-    if has_audio(src):
-        cmd += ["-map", "0:a", "-af", f"atempo={sp}", "-c:a", "aac", "-b:a", "128k"]
-    cmd += ["-t", str(CFG["max_seconds"]), "-shortest", "-r", "30", "-c:v", "libx264", "-preset", "ultrafast",
-            "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
+
+    D = _dur(src)
+    tl = spec["teaser_len"]
+    ts = min(max(1.0, D * spec["teaser"]), max(1.0, D - tl - 0.5))
+    audio = has_audio(src)
+    p, tempo = spec["pitch"], round(sp / spec["pitch"], 4)
+    achain = f"asetrate=44100*{p},aresample=44100,atempo={tempo},highpass=f=70,treble=g=1.5"
+    fc = layout("0:v", "tz") + ";" + layout("1:v", "mn") + ";"
+    if audio:
+        fc += (f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo[ta];"
+               f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo[ma];"
+               f"[tz][ta][mn][ma]concat=n=2:v=1:a=1[cv][ca];[ca]{achain}[a];")
+    else:
+        fc += "[tz][mn]concat=n=2:v=1:a=0[cv];"
+    fc += (f"[cv]setpts=PTS/{sp}[sv];"
+           f"[sv][2:v]overlay=(W-w)/2:{y}:shortest=1:enable='lt(t,{spec['hold'] + tl / sp})'[v]")
+    cmd = ["ffmpeg", "-y", "-v", "error",
+           "-ss", f"{ts:.2f}", "-t", str(tl), "-i", src,          # 0: teaser from later in the video
+           "-ss", str(spec["trim"]), "-i", src,                    # 1: main video, slightly trimmed
+           "-loop", "1", "-i", png,                                # 2: hook text
+           "-filter_complex", fc, "-map", "[v]"]
+    if audio:
+        cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "128k"]
+    cmd += ["-t", str(CFG["max_seconds"]), "-shortest", "-r", "30", "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "22", "-maxrate", "9M", "-bufsize", "18M", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            str(out)]
     subprocess.run(cmd, check=True)
     return str(out)
 
