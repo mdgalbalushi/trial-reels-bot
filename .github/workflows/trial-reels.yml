@@ -21,10 +21,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: trial-reels
-  cancel-in-progress: false
-
 jobs:
   followup:
     # guide follow-up + lead capture for @mohad_darwish (hourly)
@@ -78,6 +74,10 @@ jobs:
         run: python3 check.py
 
   burst:
+    # only bursts are serialized, so a reel slot can publish while an earlier burst is still posting trials
+    concurrency:
+      group: trial-reels-burst
+      cancel-in-progress: false
     needs: check
     if: ${{ needs.check.outputs.reel != '' || github.event.schedule == '17 2 * * *' }}
     runs-on: ubuntu-latest
