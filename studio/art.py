@@ -73,3 +73,36 @@ def two():
 def box_at(x, s): return f'<g transform="translate({x-300*s},{215-245*s}) scale({s})">{box()}</g>'
 def save():
     return g(_p("M200 50 H400 V380 L300 300 L200 380Z", B)) + g(_c(300, 170, 50, G)) + line("M278 170 l16 18 30 -36", I, 12)
+# ---- reels
+def steam(x, y): return f'<g class="steam">' + line(f"M{x-34} {y} q-18 -26 0 -50 q16 -24 0 -46 M{x+34} {y} q-18 -26 0 -50 q16 -24 0 -46", G, 8) + "</g>"
+def karak(): return steam(300, 140) + g(_p("M196 160 H404 L374 372 Q300 392 226 372Z", "#B5713F"), _p("M196 160 H404 L399 196 H201Z", I)) + g(_p("M206 232 H394 L383 312 H217Z", B)) + _t(300, 290, "كرك", 50, I)
+def karak_bread(): return f'<g transform="translate(-110,20) scale(.92)">{karak()}</g>' + g(_p("M350 300 a100 100 0 0 1 200 0 z", "#D9A860")) + g(_r(338, 300, 224, 26, B, 13)) + line("M400 250 l24 18 M450 232 l20 24 M500 252 l14 20", "#B5713F", 7)
+def karak_stall(): return shop() + '<g transform="translate(108,176) scale(.32)">' + karak() + "</g>"
+def table(x, y, s=1): return f'<g transform="translate({x},{y}) scale({s})">' + g(_r(-70, 0, 140, 18, B, 8), _r(-8, 18, 16, 70, D, 4)) + g(_r(-120, 30, 34, 60, G, 8), _r(86, 30, 34, 60, G, 8)) + "</g>"
+def empty_hall(): return g(_r(60, 40, 480, 340, C, 16)) + g(_r(90, 70, 120, 90, I, 8)) + "".join(_c(330 + i * 80, 92, 18, G) + line(f"M{330+i*80} 40 v34", K, 4) for i in range(3)) + table(190, 250) + table(420, 230, .9)
+def back_door(): return g(_r(60, 40, 300, 340, C, 16)) + g(_r(150, 130, 130, 250, B, 8)) + _c(256, 260, 9, G) + f'<g transform="translate(270,150) scale(.56)">{truck()}</g>'
+def lunch(): return "".join(g(_r(120 + (i % 3) * 125, 250 - (i // 3) * 85, 112, 76, [B, G, B][i % 3], 10)) + _r(140 + (i % 3) * 125, 270 - (i // 3) * 85, 72, 12, I, 6) for i in range(6)) + g(_r(90, 336, 420, 26, K, 8))
+def tray(): return steam(300, 170) + g(_p("M140 290 Q300 130 460 290Z", "#E6C98F")) + "".join(_c(230 + i * 34, 258 - (i % 2) * 22, 13, W) for i in range(5)) + g('<ellipse cx="300" cy="296" rx="230" ry="36" fill="#B89B6A"/>')
+def rider(): return g(_c(180, 320, 48, K), _c(180, 320, 20, C), _c(440, 320, 48, K), _c(440, 320, 20, C)) + g(_p("M170 290 H330 L370 220 H420 L452 310 H360 L336 330 H190Z", B)) + g(_r(120, 170, 120, 110, G, 12)) + '<g transform="translate(300,130) scale(.8)">' + man(0, 0) + "</g>" + line("M40 240 h60 M20 290 h70", G, 10)
+def canvas(*on):
+    """BMC in RTL: customer segments on the right, key partners on the left."""
+    cells = dict(partners=(60, 50, 92, 220), activities=(158, 50, 92, 107), resources=(158, 163, 92, 107), value=(256, 50, 92, 220), relations=(354, 50, 92, 107), channels=(354, 163, 92, 107), segments=(452, 50, 92, 220), cost=(60, 276, 239, 84), revenue=(305, 276, 239, 84))
+    names = dict(channels="القنوات", revenue="مصادر الإيرادات", cost="التكاليف", value="القيمة", segments="العملاء", partners="الشركاء", activities="الأنشطة", resources="الموارد", relations="العلاقات")
+    return g(_r(44, 34, 516, 342, I, 14)) + "".join((g(_r(*c, B, 8)) if k in on else _r(*c, C, 8)) + _t(c[0] + c[2] / 2, c[1] + c[3] / 2 + 8, names[k], 30 if c[2] > 100 else 22, I if k in on else "#B7A888") for k, c in cells.items())
+def canvas_channels(): return canvas("channels", "revenue")
+def canvas_revenue(): return canvas("revenue")
+def copier(tag="٢٩٬٥٠٠$"): return g(_r(130, 130, 340, 240, C, 16)) + g(_r(110, 90, 380, 60, B, 14)) + g(_r(160, 180, 120, 60, K, 8)) + _r(176, 196, 88, 10, G, 5) + _r(176, 216, 50, 10, G, 5) + g(_r(300, 210, 200, 26, I, 4)) + _r(160, 290, 280, 12, G, 6) + _r(160, 320, 280, 12, G, 6) + '<g class="swing">' + g(_p("M400 20 h150 a14 14 0 0 1 14 14 v52 a14 14 0 0 1 -14 14 h-150 l-34 -40z", G)) + _c(394, 60, 8, I) + _t(480, 74, tag, 34, K) + "</g>"
+def copier_lease(): return copier("٩٥$ بالشهر").replace('font-size="34"', 'font-size="27"')
+def papers(): return "".join(f'<g class="fly" style="--i:{i}">' + g(_r(210, 120, 150, 190, I, 8, f'transform="rotate({i*13-26} 285 215)"')) + "</g>" for i in range(5)) + "".join(_r(235, 160 + i * 30, 100, 10, G, 5, 'transform="rotate(26 285 215)"') for i in range(4))
+def rent_gear(): return g(_r(70, 180, 190, 130, K, 18), _r(120, 154, 80, 34, K, 8)) + g(_c(165, 246, 46, G), _c(165, 246, 28, B)) + g(_p("M420 110 L560 320 H280Z", B)) + g(_p("M420 170 L470 320 H370Z", I)) + g(_r(170, 30, 260, 66, G, 12)) + _t(300, 78, "للإيجار", 44, K)
+def perfume(): return g(_r(262, 40, 76, 60, G, 8)) + g(_r(278, 96, 44, 30, K, 4)) + g(_r(190, 122, 220, 250, B, 26)) + g(_r(220, 200, 160, 100, I, 8)) + _t(300, 264, "عطر", 48)
+def two_perfumes(): return f'<g transform="translate(-75,30) scale(.85)">{perfume()}</g><g transform="translate(165,30) scale(.85)">{perfume()}</g>'
+def bar(cost, profit, cut=0):
+    u = 30; s = g(_r(160, 370 - cost * u, 130, cost * u, C, 10)) + _t(225, 360 - cost * u, f"تكلفة {ar(cost)}", 34, K)
+    s += (_r(320, 370 - (profit + cut) * u, 130, cut * u, "none", 10, f'stroke="{W}" stroke-width="5" stroke-dasharray="12 10"') if cut else "")
+    return s + g(_r(320, 370 - profit * u, 130, profit * u, B, 10)) + _t(385, 360 - (profit + cut) * u, f"ربح {ar(profit)}", 34, B) + line("M120 372 H490", K, 6)
+def ar(n): return str(n).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+def bar_before(): return bar(6, 4)
+def bar_after(): return bar(6, 2, 2)
+def gift(): return g(_r(150, 190, 300, 180, B, 10)) + g(_r(130, 140, 340, 64, D, 10)) + _r(280, 140, 40, 230, G, 0) + g(_p("M300 140 C240 40 170 80 210 130Z M300 140 C360 40 430 80 390 130Z", G))
+def follow(): return man(300, 150, 1.25) + g(_r(170, 300, 260, 80, B, 40)) + _t(300, 356, "متابعة", 46, I)
