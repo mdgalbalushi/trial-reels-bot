@@ -101,6 +101,22 @@ def publish(path, cap, trial):
     raise RuntimeError(err)
 
 
+def publish_carousel(files, cap):
+    """Images are already in this repo, so Instagram fetches them straight from main."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "mdgalbalushi/trial-reels-bot")
+    kids = [api("POST", f"{IG_ID}/media", image_url=f"https://raw.githubusercontent.com/{repo}/main/{f}",
+                is_carousel_item="true")["id"] for f in files]
+    cid = api("POST", f"{IG_ID}/media", media_type="CAROUSEL", children=",".join(kids), caption=cap)["id"]
+    for _ in range(30):
+        s = api("GET", cid, fields="status_code,status")
+        if s.get("status_code") in ("FINISHED", "ERROR", "EXPIRED"):
+            break
+        time.sleep(5)
+    if s.get("status_code") != "FINISHED":
+        raise RuntimeError(f"carousel processing: {s}")
+    return api("POST", f"{IG_ID}/media_publish", creation_id=cid)["id"]
+
+
 def already(cap, known):
     """Guard against publishing the same thing twice if an earlier run died after publishing."""
     key = " ".join(cap.split())[:400]
@@ -116,8 +132,9 @@ def next_action(plan, done):
         st, slot = done.get(e["key"], {}), when(e["slot"])
         if st.get("regular") or now() > slot + LATE or st.get("fails", 0) >= 5:
             continue
-        n, t0 = len(st.get("trials", [])), when(e["trials_from"])
-        if n < len(e["hooks"]) and now() < slot - datetime.timedelta(hours=2):
+        n, hooks = len(st.get("trials", [])), e.get("hooks", [])
+        t0 = when(e.get("trials_from", e["slot"]))
+        if n < len(hooks) and now() < slot - datetime.timedelta(hours=2):
             last = st["trials"][-1]["at"] if n else None
             due = max(t0 + gap * n, datetime.datetime.fromisoformat(last) + gap if last else t0)
             if due < slot - datetime.timedelta(hours=2):
@@ -128,8 +145,12 @@ def next_action(plan, done):
 
 def step(kind, e, done):
     st = done.setdefault(e["key"], {"trials": []})
-    src = ROOT / e["file"]
     known = {t["id"] for t in st["trials"]}
+    if e.get("files"):                     # carousel: no trials, one post at the slot
+        pid = already(e["caption"], known) or publish_carousel(e["files"], e["caption"])
+        st["regular"] = {"id": pid, "at": now().isoformat(timespec="seconds")}
+        return log("published carousel", e["key"], pid)
+    src = ROOT / e["file"]
     if kind == "trial":
         i = len(st["trials"]); hook = e["hooks"][i]; cap = caption(e, hook)
         pid = already(cap, known)
