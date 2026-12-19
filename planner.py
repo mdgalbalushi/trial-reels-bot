@@ -4,7 +4,7 @@
 One run sleeps until the next action, so dropped GitHub schedules no longer lose a reel.
 Usage: python planner.py            publish
        python planner.py --preview KEY   build the files only, no API"""
-import datetime, json, subprocess, sys, time
+import datetime, json, os, subprocess, sys, time
 import bot
 from bot import ROOT, CFG, api, log, IG_ID
 
@@ -67,15 +67,38 @@ def winner(e, st):
     return best[1] if best else e["hooks"][0]
 
 
+def host(path):
+    """Public links for Instagram to fetch. The old Supabase storage project no longer exists (19 Dec 2026),
+    so the file goes to a throw-away branch of this public repo; each push replaces the previous file."""
+    path = bot.fit_upload_size(path)
+    git = lambda *a, **k: subprocess.run(["git", *a], cwd=ROOT, check=True, capture_output=True, text=True, **k).stdout.strip()
+    blob = git("hash-object", "-w", str(path))
+    tree = git("mktree", input=f"100644 blob {blob}\tv.mp4\n")
+    sha = git("commit-tree", tree, "-m", "temporary video")
+    git("push", "-q", "-f", "origin", f"{sha}:refs/heads/media-tmp")
+    repo = os.environ.get("GITHUB_REPOSITORY", "mdgalbalushi/trial-reels-bot")
+    return [f"https://raw.githubusercontent.com/{repo}/{sha}/v.mp4", f"https://cdn.jsdelivr.net/gh/{repo}@{sha}/v.mp4"]
+
+
 def publish(path, cap, trial):
-    link = bot.public_url(path)
-    try:
+    err = None
+    for link in host(path):
         # realistic cloned voice: Instagram requires the AI info label
         p = {"media_type": "REELS", "video_url": link, "caption": cap, "is_ai_generated": "true"}
         p.update({"trial_params": json.dumps({"graduation_strategy": "MANUAL"})} if trial else {"share_to_feed": "true"})
-        return bot.wait_and_publish(api("POST", f"{IG_ID}/media", **p)["id"])
-    finally:
-        bot.supabase_delete(link)
+        try:
+            cid = api("POST", f"{IG_ID}/media", **p)["id"]
+            for _ in range(60):
+                s = api("GET", cid, fields="status_code,status")
+                if s.get("status_code") in ("FINISHED", "ERROR", "EXPIRED"):
+                    break
+                time.sleep(10)
+            if s.get("status_code") != "FINISHED":
+                raise RuntimeError(f"processing: {s}")
+        except Exception as x:
+            err = x; log("link refused, trying the next", link.split("/")[2], x); continue
+        return api("POST", f"{IG_ID}/media_publish", creation_id=cid)["id"]   # never retried here: no duplicates
+    raise RuntimeError(err)
 
 
 def already(cap, known):
