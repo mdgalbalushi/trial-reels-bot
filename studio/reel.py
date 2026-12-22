@@ -63,7 +63,14 @@ function seek(t){let i=S.length-1;while(i>0&&t<S[i].t)i--;const s=S[i],u=t-s.t;
 
 def build(key, still=False):
     sp = json.loads((R/f"studio/reels/{key}.json").read_text()); ws = sp["script"].split(); mp3 = R/f"studio/voice/{key}.mp3"
-    words, dur = words_heard(ws, mp3) if mp3.exists() else words_est(ws)
+    wj = R/f"studio/voice/{key}.words.json"          # ElevenLabs word times, when the voice came with them
+    if mp3.exists() and wj.exists():
+        ev = [w for w in json.loads(wj.read_text()) if not w["text"].startswith("[") and not w["text"].endswith("]")]
+        assert len(ev) == len(ws), f"{key}: {len(ev)} voice words vs {len(ws)} script words"
+        words = [[w, e["start"], e["end"]] for w, e in zip(ws, ev)]
+        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(mp3)], capture_output=True, text=True).stdout)
+    else:
+        words, dur = words_heard(ws, mp3) if mp3.exists() else words_est(ws)
     total = dur + TAIL; lines, buf = [], []
     for w in words:
         buf.append(w)
