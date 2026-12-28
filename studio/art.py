@@ -106,3 +106,35 @@ def bar_before(): return bar(6, 4)
 def bar_after(): return bar(6, 2, 2)
 def gift(): return g(_r(150, 190, 300, 180, B, 10)) + g(_r(130, 140, 340, 64, D, 10)) + _r(280, 140, 40, 230, G, 0) + g(_p("M300 140 C240 40 170 80 210 130Z M300 140 C360 40 430 80 390 130Z", G))
 def follow(): return man(300, 150, 1.25) + g(_r(170, 300, 260, 80, B, 40)) + _t(300, 356, "متابعة", 46, I)
+# ---- week 2
+def chair(empty=False):
+    s = g(_r(380, 40, 150, 210, "#CDB48A", 10)) + _r(396, 56, 118, 178, "#F4EEE2", 8)
+    s += g(_r(230, 330, 140, 22, K, 8), _r(290, 260, 20, 74, K, 4)) + g(_r(220, 210, 160, 56, B, 18), _r(236, 110, 128, 110, B, 18)) + g(_r(196, 196, 40, 16, K, 6), _r(364, 196, 40, 16, K, 6))
+    return s + ("" if empty else '<g transform="translate(300,104) scale(.62)">' + man(0, 0) + "</g>")
+def queue(n=6, gone=0): return "".join(f'<g opacity="{.25 if i < gone else 1}">' + f'<g transform="translate({90+i*84},170) scale(.5)">{man(0, 0, 1, B if i % 2 else G)}</g></g>' for i in range(n)) + chair_small()
+def chair_small(): return f'<g transform="translate(430,220) scale(.45)">{chair(True)}</g>'
+def queue_full(): return queue(5, 0)
+def queue_less(): return queue(5, 3)
+def chair_noon(): return chair(True) + g(_c(120, 110, 70, I), _c(120, 110, 56, "#F6F0E2")) + line("M120 110 V70 M120 110 H150", B, 8) + _t(120, 222, "الظهر", 34, K)
+def note100(): return g(_r(120, 110, 360, 200, "#6E8F6A", 14)) + g(_r(140, 130, 320, 160, "#8EAD86", 10)) + _t(300, 236, "١٠٠", 90, I)
+def split100():
+    p = [(40, B, "منتج"), (30, G, "تغليف"), (30, "#6E8F6A", "إعلان")]; x, s = 80, ""
+    for v, c, n in p:
+        w = v * 4.4; s += g(_r(x, 150, w - 10, 130, c, 12)) + _t(x + w / 2 - 5, 210, ar(v), 54, I) + _t(x + w / 2 - 5, 262, n, 30, I); x += w
+    return s
+def ten():
+    return "".join(g(_r(110 + (i % 5) * 80, 120 + (i // 5) * 110, 60, 80, [B, G][i % 2], 10)) + _r(122 + (i % 5) * 80, 134 + (i // 5) * 110, 36, 10, I, 5) for i in range(10)) + g(_r(80, 340, 440, 22, K, 8))
+def light(): return g(_r(230, 30, 140, 360, K, 30)) + "".join(_c(300, 95 + i * 115, 44, c) + _t(300, 112 + i * 115, t, 46, K if i < 2 else I) for i, (c, t) in enumerate([("#7FA36B", "٧"), ("#E2B04A", "٣"), (W, "٠")]))
+def grill():
+    s = steam(300, 120) + g(_r(110, 250, 380, 60, K, 10), _r(150, 310, 20, 70, K, 4), _r(430, 310, 20, 70, K, 4)) + _r(130, 238, 340, 18, "#E0763A", 8)
+    for i in range(5): s += line(f"M{140+i*70} 236 L{180+i*70} 150", "#CDB48A", 6) + g(*[_r(150 + i * 70 + k * 8, 196 - k * 18, 26, 20, "#8A3B22", 6) for k in range(3)])
+    return s
+def grill_drink(): return f'<g transform="translate(-60,20) scale(.85)">{grill()}</g>' + g(_r(440, 170, 80, 170, "#3E6B8A", 16)) + _r(450, 210, 60, 50, I, 6) + g(_r(456, 150, 48, 26, K, 6))
+def funnel(vals=("١٠٠٠", "١٠٠", "١٠", "٣")):
+    s = ""
+    for i, v in enumerate(vals):
+        w = 440 - i * 100; s += g(_r(300 - w / 2, 40 + i * 92, w, 78, [C, G, B, D][i], 12)) + _t(300, 92 + i * 92, v, 46, K if i < 2 else I)
+    return s
+def chat_wait(): return g(_r(140, 40, 320, 340, I, 26)) + g(_r(170, 80, 200, 60, C, 18)) + _t(270, 122, "بكم؟", 36, K) + g(_r(230, 170, 200, 60, B, 18)) + _t(330, 212, "السعر في الخاص", 26, I) + '<g transform="translate(220,240) scale(.42)">' + clock() + "</g>"
+def price_tag_photo(): return price().replace("اطلب", "٣ ريال")
+def three_six(): return g(_r(140, 230, 140, 120, C, 12)) + _t(210, 310, "٣", 70, K) + line("M300 290 h50 M330 266 l26 24 -26 24", G, 10) + g(_r(370, 110, 140, 240, B, 12)) + _t(440, 250, "٦", 90, I)
